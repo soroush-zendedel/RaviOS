@@ -1,0 +1,8 @@
+# RaviOS - Starship prompt
+if [[ $- == *i* ]] && command -v starship >/dev/null 2>&1; then
+
+    # Shared Starship configuration
+    export STARSHIP_CONFIG="/etc/ravios/starship.toml"
+
+    eval "$(starship init bash)"
+fi

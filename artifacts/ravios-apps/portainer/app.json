@@ -1,0 +1,50 @@
+{
+  "name": "portainer",
+  "cli_name": "portainer",
+  "version": "1.0.0",
+  "image": "portainer/portainer-ce:lts",
+  "container": "ravios-portainer",
+  "restart": "unless-stopped",
+  "autostart": false,
+  "load_priority": 40,
+  "ports": [
+    "127.0.0.1:9443:9443",
+    "127.0.0.1:9000:9000"
+  ],
+  "resources": {
+    "display": false,
+    "gpu": false,
+    "audio": false,
+    "networks": [
+      {
+        "name": "ravios-net",
+        "mode": "shared"
+      }
+    ],
+    "volumes": [
+      {
+        "name": "ravios-data-portainer",
+        "target": "/data",
+        "persistent": true
+      },
+      {
+        "name": "docker-socket",
+        "source": "/var/run/docker.sock",
+        "target": "/var/run/docker.sock",
+        "readonly": false
+      }
+    ]
+  },
+  "command": [
+    "--admin-password",
+    "$2y$05$Md1DXG/jG8nzfY0zs7dqwucKeu5EPyUqAOJe3ckARZp1JjKjBG/tm"
+  ],
+  "environment": {},
+  "extra": {
+    "login_hint": "Default login \u2192 Username: admin  |  Password: admin",
+    "url": "http://127.0.0.1:9000",
+    "browser_url": "http://ravios-portainer:9000",
+    "open_browser": true
+  },
+  "description": "Portainer Community Edition - full Docker web admin UI. Bound to 127.0.0.1:9443 (HTTPS) and 127.0.0.1:9000 (HTTP). Default login: admin / admin (pre-configured for localhost). Persistent data on ravios-data-portainer. Use --temp for a stateless run."
+}

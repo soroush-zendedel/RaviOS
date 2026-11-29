@@ -6,8 +6,8 @@
 
 | Property | Value |
 |---|---|
-| Build ID | 20261128-010410-19808 |
-| Generated | 2026-11-28 01:08:04 +03:30 |
+| Build ID | 20261129-165001-5436 |
+| Generated | 2026-11-29 16:54:00 +03:30 |
 | Hostname | ravios |
 | Buildroot | 2026.08.2 |
 | Linux Kernel | 7.3.3 |
@@ -24,9 +24,9 @@
 | Docker Engine | y |
 | Docker CLI | y |
 | Kernel User Namespaces | y |
-| Installed Target packages | 94 |
+| Installed Target packages | 99 |
 | BusyBox applet links | 263 |
-| Standalone executable files | 238 |
+| Standalone executable files | 241 |
 | Non-BusyBox symbolic links | 40 |
 | Active Kernel options (=y or =m) | 1340 |
 
@@ -111,6 +111,7 @@
 | Package | Version |
 |---|---|
 | alsa-lib | 1.2.16.1 |
+| bash | 5.2.37 |
 | bluez5_utils | 5.86 |
 | cairo | 1.18.4 |
 | dejavu | 2.37 |
@@ -143,10 +144,14 @@
 | ravios-session | Unversioned |
 | ravios-xdg-desktop-portal | 1.21.1 |
 | seatd | 0.9.1 |
+| starship | 1.27.0 |
 | tiff | 4.7.2 |
 | wayland | 1.24.0 |
 | wireplumber | 0.5.14 |
 | xkeyboard-config | 2.38 |
+| zsh | 5.9 |
+| zsh-autosuggestions | 0.7.1 |
+| zsh-syntax-highlighting | 0.8.0 |
 
 ### Storage and System Tools
 
@@ -444,6 +449,7 @@ These entries are installed symbolic links pointing to the BusyBox executable.
 
 Regular executable files found in the standard command directories.
 
+- `/bin/bash`
 - `/bin/busybox`
 - `/bin/chattr`
 - `/bin/compile_et`
@@ -474,6 +480,7 @@ Regular executable files found in the standard command directories.
 - `/bin/mountpoint`
 - `/bin/pipesz`
 - `/bin/umount`
+- `/bin/zsh`
 - `/sbin/badblocks`
 - `/sbin/blkdiscard`
 - `/sbin/blkid`
@@ -656,6 +663,7 @@ Regular executable files found in the standard command directories.
 - `/usr/bin/spa-inspect`
 - `/usr/bin/spa-json-dump`
 - `/usr/bin/spa-monitor`
+- `/usr/bin/starship`
 - `/usr/bin/touchpad-edge-detector`
 - `/usr/bin/udevadm`
 - `/usr/bin/uuidgen`
@@ -2217,7 +2225,7 @@ image disk.img {
 
     partition rootfs {
         partition-type-uuid = L
-        partition-uuid = 65d0c575-602f-4941-ae5f-c52c0ac8c2ab
+        partition-uuid = 2ce91153-9522-4c16-beeb-382c7c036f53
         image = "rootfs.ext2"
     }
 

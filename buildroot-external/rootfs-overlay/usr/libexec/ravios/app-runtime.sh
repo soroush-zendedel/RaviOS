@@ -80,6 +80,25 @@ json_volume_target() {
         head -1
 }
 
+
+# Host-path bind: resources.volumes[].source (optional)
+json_volume_source() {
+    file="$1"
+    volname="$2"
+    [ -r "$file" ] || return 1
+    tr '\n' ' ' < "$file" | \
+        sed -n "s/.*\"name\"[[:space:]]*:[[:space:]]*\"$volname\"[^}]*\"source\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | \
+        head -1
+}
+
+json_volume_readonly() {
+    file="$1"
+    volname="$2"
+    [ -r "$file" ] || return 1
+    val="$(tr '\n' ' ' < "$file" | sed -n "s/.*\"name\"[[:space:]]*:[[:space:]]*\"$volname\"[^}]*\"readonly\"[[:space:]]*:[[:space:]]*\([^,[:space:}]*\).*/\1/p" | head -1)"
+    printf '%s\n' "${val:-false}"
+}
+
 # Emit each element of the "command" array on its own line
 json_command_args() {
     # Emit each element of the JSON "command" string array on its own line.
@@ -441,7 +460,17 @@ resolve_resources() {
     for volname in $(json_resource_list "$json" volumes); do
         has_new_vols=true
         target="$(json_volume_target "$json" "$volname")"
-        if [ -n "$target" ]; then
+        source="$(json_volume_source "$json" "$volname")"
+        readonly="$(json_volume_readonly "$json" "$volname")"
+        if [ -n "$source" ]; then
+            # Host path bind (e.g. docker.sock)
+            [ -n "$target" ] || target="$source"
+            if [ "$readonly" = "true" ]; then
+                echo "VOLUME:${source}:${target}:ro"
+            else
+                echo "VOLUME:${source}:${target}"
+            fi
+        elif [ -n "$target" ]; then
             provider_volume_ensure "${volname}:${target}" || return 1
         else
             provider_volume_ensure "$volname" || return 1
@@ -459,6 +488,197 @@ resolve_resources() {
 }
 
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# extra.* helpers + open_browser support
+# ---------------------------------------------------------------------------
+# Read a string/boolean from the top-level "extra" object.
+# Usage: json_extra_get <file> <key>
+json_extra_get() {
+    file="$1"
+    key="$2"
+    [ -r "$file" ] || return 1
+    # Match inside the "extra" object only (best-effort single-level)
+    val="$(tr '\n' ' ' < "$file" | sed -n "s/.*\"extra\"[[:space:]]*:[[:space:]]*{[^}]*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -1)"
+    if [ -n "$val" ]; then
+        printf '%s\n' "$val"
+        return 0
+    fi
+    val="$(tr '\n' ' ' < "$file" | sed -n "s/.*\"extra\"[[:space:]]*:[[:space:]]*{[^}]*\"$key\"[[:space:]]*:[[:space:]]*\([^,[:space:]}]*\).*/\1/p" | head -1)"
+    if [ -n "$val" ]; then
+        printf '%s\n' "$val"
+        return 0
+    fi
+    return 1
+}
+
+# Default browser app used when extra.open_browser is true.
+# Can be overridden by /etc/ravios/browser (single line = cli_name).
+RAVIOS_DEFAULT_BROWSER="${RAVIOS_DEFAULT_BROWSER:-chromium}"
+if [ -r /etc/ravios/browser ]; then
+    _b="$(head -1 /etc/ravios/browser | tr -d '[:space:]')"
+    [ -n "$_b" ] && RAVIOS_DEFAULT_BROWSER="$_b"
+fi
+
+# After a successful start: if the app asked for open_browser, launch the
+# system default browser (chromium by default) with the given URL.
+# Non-blocking; never fails the original start.
+maybe_open_browser() {
+    json="$1"
+    open="$(json_extra_get "$json" open_browser 2>/dev/null || echo false)"
+    case "$open" in
+        true|True|1|yes|Yes) ;;
+        *) return 0 ;;
+    esac
+
+    # url        = host-facing address (for humans / Foot on the host)
+    # browser_url = address reachable FROM the Chromium container (same Docker network)
+    host_url="$(json_extra_get "$json" url 2>/dev/null || true)"
+    browser_url="$(json_extra_get "$json" browser_url 2>/dev/null || true)"
+    [ -n "$browser_url" ] || browser_url="$host_url"
+    [ -n "$browser_url" ] || return 0
+
+    hint="$(json_extra_get "$json" login_hint 2>/dev/null || true)"
+    if [ -n "$hint" ]; then
+        echo "→ $hint"
+    fi
+    if [ -n "$host_url" ]; then
+        echo "→ Host URL: $host_url"
+    fi
+    echo "→ Opening in browser: $browser_url"
+
+    sleep 2
+
+    browser="$RAVIOS_DEFAULT_BROWSER"
+    bdir="$(resolve_app_dir "$browser" 2>/dev/null || true)"
+    bct="$browser"
+    if [ -n "$bdir" ] && [ -f "$bdir/app.json" ]; then
+        bct="$(json_get "$bdir/app.json" container 2>/dev/null || echo "$browser")"
+    fi
+
+    (
+        # 1) If Chromium is already running, open a NEW window/tab in the
+        #    existing profile via docker exec (singleton reuses the session).
+        if docker container inspect "$bct" >/dev/null 2>&1; then
+            state="$(docker inspect -f '{{.State.Running}}' "$bct" 2>/dev/null || echo false)"
+            if [ "$state" = "true" ]; then
+                # Same flags as the manifest so the existing profile is used.
+                docker exec "$bct" chromium                     --no-sandbox                     --test-type                     --user-data-dir=/data                     --ozone-platform=wayland                     --new-window                     "$browser_url" >/dev/null 2>&1 && exit 0
+            fi
+        fi
+
+        # 2) Fallback: start (or recreate) the browser app with the URL.
+        if [ -x /usr/bin/ravi ]; then
+            RAVIOS_URL="$browser_url" /usr/bin/ravi start "$browser" >/dev/null 2>&1 || true
+        fi
+    ) &
+    return 0
+}
+
+
+
+# ---------------------------------------------------------------------------
+# Image availability: local → seed tar → primary registry → mirror
+# ---------------------------------------------------------------------------
+# Default registry mirror (Arvan Cloud). Override with /etc/ravios/registry-mirror
+# (single line) or RAVIOS_REGISTRY_MIRROR env.
+RAVIOS_REGISTRY_MIRROR="${RAVIOS_REGISTRY_MIRROR:-docker.arvancloud.ir}"
+if [ -r /etc/ravios/registry-mirror ]; then
+    _m="$(head -1 /etc/ravios/registry-mirror | tr -d '[:space:]')"
+    [ -n "$_m" ] && RAVIOS_REGISTRY_MIRROR="$_m"
+fi
+
+# Map an image reference to the configured mirror.
+# Examples:
+#   portainer/portainer-ce:lts  →  docker.arvancloud.ir/portainer/portainer-ce:lts
+#   nginx:alpine               →  docker.arvancloud.ir/library/nginx:alpine
+#   docker.io/library/nginx    →  docker.arvancloud.ir/library/nginx
+mirror_image_ref() {
+    img="$1"
+    mirror="${RAVIOS_REGISTRY_MIRROR:-docker.arvancloud.ir}"
+    [ -n "$img" ] || return 1
+
+    # Strip docker.io/ prefix if present
+    case "$img" in
+        docker.io/*) img="${img#docker.io/}" ;;
+    esac
+
+    # Official images (no slash, or library/) get library/ prefix on the mirror
+    case "$img" in
+        */*) printf '%s/%s\n' "$mirror" "$img" ;;
+        *)   printf '%s/library/%s\n' "$mirror" "$img" ;;
+    esac
+}
+
+# Ensure the image is present locally.
+# Order:
+#   1. Already loaded in Docker
+#   2. Seed tarball (image.tar) next to the manifest
+#   3. docker pull from the original reference
+#   4. docker pull from registry mirror, then retag to the original name
+#
+# Usage: ensure_image_available <image_ref> [image_tar_path]
+# Returns 0 on success, 1 on failure.
+ensure_image_available() {
+    image="$1"
+    image_tar="${2:-}"
+
+    [ -n "$image" ] || return 1
+
+    # 1) Already present
+    if docker image inspect "$image" >/dev/null 2>&1; then
+        return 0
+    fi
+
+    # 2) Offline seed tarball
+    if [ -n "$image_tar" ] && [ -s "$image_tar" ]; then
+        log "loading offline seed $image_tar ..."
+        if docker load -i "$image_tar"; then
+            rm -f "$image_tar"
+            if docker image inspect "$image" >/dev/null 2>&1; then
+                return 0
+            fi
+            # load succeeded but tag may differ — still try pull paths
+            warn "seed loaded but image tag '$image' not found after load"
+        else
+            warn "docker load of $image_tar failed"
+        fi
+    fi
+
+    # 3) Primary registry
+    log "image not local; pulling $image ..."
+    if docker pull "$image"; then
+        return 0
+    fi
+    warn "primary pull failed for $image"
+
+    # 4) Registry mirror (Arvan Cloud by default)
+    mirrored="$(mirror_image_ref "$image")"
+    if [ -z "$mirrored" ] || [ "$mirrored" = "$image" ]; then
+        return 1
+    fi
+
+    log "trying registry mirror: $mirrored ..."
+    if docker pull "$mirrored"; then
+        # Retag so the rest of the runtime can keep using the original name
+        if docker tag "$mirrored" "$image" 2>/dev/null; then
+            log "mirrored image tagged as $image"
+        else
+            warn "pulled mirror image but could not tag as $image"
+        fi
+        if docker image inspect "$image" >/dev/null 2>&1; then
+            return 0
+        fi
+        # If retag failed, at least the mirrored name exists — still fail
+        # because the manifest expects the original name.
+        return 1
+    fi
+
+    warn "mirror pull also failed for $mirrored"
+    return 1
+}
+
+
 # Offline model seed (Ollama etc.)
 # ---------------------------------------------------------------------------
 # Reads extra.model_archive / extra.model_volume from the manifest and extracts

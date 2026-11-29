@@ -62,7 +62,7 @@ Commands:
   install-cli       Create /usr/bin/<cli_name> symlinks for every app
 
 Flags (symlink or start):
-  --temp            Stateless run (skip persistent volumes)
+  --temp            Ephemeral independent container (--rm, unique name, no shared volumes)
   --logs            Show last 33 log lines and exit
 
 Default shared network: ravios-net
@@ -173,6 +173,10 @@ cmd_status() {
 cmd_start() {
     app="${1:-}"
     [ -n "$app" ] || { usage; return 1; }
+    shift 2>/dev/null || true
+    # Extra positional args after app name (e.g. URL): chromium google.com --temp
+    RAVIOS_START_EXTRA_ARGS="$*"
+    export RAVIOS_START_EXTRA_ARGS
 
     # Host baseline: video/render/audio must exist before any provider runs
     ensure_ravios_host_groups 2>/dev/null || true
@@ -202,9 +206,9 @@ cmd_start() {
     want_interactive="$(json_get "$json" interactive 2>/dev/null || echo false)"
     temp_mode="${RAVIOS_TEMP:-0}"
 
-    # ---- Dependency ordering (depth-limited) ----
+    # ---- Dependency ordering (depth-limited; skipped for --temp) ----
     _dep_depth=${RAVIOS_APP_DEP_DEPTH:-0}
-    if [ "$_dep_depth" -lt 5 ]; then
+    if [ "$temp_mode" != "1" ] && [ "$_dep_depth" -lt 5 ]; then
         for dep in $(json_get_array "$json" depends_on 2>/dev/null || true); do
             [ -n "$dep" ] || continue
             log "ensuring dependency '$dep' is started first ..."
@@ -228,35 +232,76 @@ cmd_start() {
     want_interactive="$(json_get "$json" interactive 2>/dev/null || echo false)"
     temp_mode="${RAVIOS_TEMP:-0}"
 
-    # ---- Image load ----
-    if ! docker image inspect "$image" >/dev/null 2>&1; then
-        if [ -s "$image_tar" ]; then
-            log "loading $image_tar ..."
-            docker load -i "$image_tar" || { err "docker load failed"; return 1; }
-            rm -f "$image_tar"
-        else
-            err "image $image not loaded and no seed tar at $image_tar"
-            return 1
-        fi
+    # ---- Image ensure (local → seed tar → registry → mirror) ----
+    if ! ensure_image_available "$image" "$image_tar"; then
+        err "image $image is not available locally, via seed tar, registry, or mirror"
+        return 1
     fi
 
     [ -n "$container" ] || { err "no container name in manifest"; return 1; }
 
-    log "starting app=$name container=$container image=$image"
-    state="$(container_state "$container")"
-    if [ "$state" = "running" ]; then
-        log "$container already running"
-        return 0
+    # --temp: fully independent ephemeral instance
+    # - unique container name (never touches the permanent app container)
+    # - always --rm, no restart policy
+    # - no persistent volumes / pre_start on shared data
+    # - no reuse of an already-running permanent instance
+    if [ "$temp_mode" = "1" ]; then
+        _base="$(json_get "$json" cli_name 2>/dev/null || echo "$name")"
+        [ -n "$_base" ] || _base="$name"
+        container="ravios-tmp-${_base}-$$"
+        want_rm="true"
+        restart="no"
+        log "temp mode: ephemeral container=$container (independent of permanent app instance)"
     fi
-    if [ "$state" = "stopped" ]; then
-        # For apps that use --rm the container should not exist in stopped state,
-        # but handle it gracefully.
-        if docker start "$container" 2>/dev/null; then
-            log "started existing container $container"
+
+    log "starting app=$name container=$container image=$image"
+    if [ "$temp_mode" != "1" ]; then
+        state="$(container_state "$container")"
+        if [ "$state" = "running" ]; then
+            # If user passed a URL/args, try to open in the existing instance
+            # (e.g. chromium google.com while chromium is already up).
+            _extra="${RAVIOS_START_EXTRA_ARGS:-}"
+            _url="${RAVIOS_URL:-}"
+            if [ -z "$_url" ] && [ -n "$_extra" ]; then
+                for _ea in $_extra; do
+                    case "$_ea" in
+                        http://*|https://*|file://*) _url="$_ea"; break ;;
+                    esac
+                done
+                if [ -z "$_url" ]; then
+                    for _ea in $_extra; do
+                        case "$_ea" in
+                            -*) ;;
+                            *) _url="$_ea"; break ;;
+                        esac
+                    done
+                fi
+                case "$_url" in
+                    ""|http://*|https://*|file://*|/*) ;;
+                    *.*) _url="https://$_url" ;;
+                esac
+            fi
+            if [ -n "$_url" ]; then
+                log "opening in existing $container: $_url"
+                # Best-effort new window in existing Chromium profile
+                if docker exec "$container" chromium                         --no-sandbox --test-type --user-data-dir=/data                         --ozone-platform=wayland --new-window "$_url"                         >/dev/null 2>&1; then
+                    return 0
+                fi
+                # Generic fallback: exec first extra arg list if not chromium-like
+                warn "could not open URL in existing container via chromium; instance left running"
+                return 0
+            fi
+            log "$container already running"
             return 0
         fi
-        # Fall through to create if start failed
-        docker rm -f "$container" 2>/dev/null || true
+        if [ "$state" = "stopped" ]; then
+            if docker start "$container" 2>/dev/null; then
+                log "started existing container $container"
+                maybe_open_browser "$json" || true
+                return 0
+            fi
+            docker rm -f "$container" 2>/dev/null || true
+        fi
     fi
 
     # ---- Offline model seed (Ollama etc.) + pre-start ----
@@ -297,7 +342,7 @@ cmd_start() {
         add_arg "--rm"
     else
         add_arg "-d"
-        if [ "$want_rm" = "true" ]; then
+        if [ "$temp_mode" = "1" ] || [ "$want_rm" = "true" ]; then
             add_arg "--rm"
         else
             add_arg "--restart"
@@ -312,6 +357,12 @@ cmd_start() {
     for sarg in $(security_baseline_args); do
         add_arg "$sarg"
     done
+
+    # Ephemeral GUI apps often need more /dev/shm than the Docker default 64MB
+    if [ "$temp_mode" = "1" ]; then
+        add_arg "--shm-size"
+        add_arg "256m"
+    fi
 
     # Parse provider output
     echo "$PROVIDER_OUT" | while IFS= read -r line; do
@@ -328,9 +379,36 @@ cmd_start() {
     while IFS= read -r p; do
         case "$p" in
             VOL\ *)
-                if [ "$temp_mode" != "1" ]; then
+                _volspec="${p#VOL }"
+                if [ "$temp_mode" = "1" ]; then
+                    # Ephemeral: do not reuse named persistent volumes.
+                    # Host binds (source starts with /) are kept; named volumes
+                    # become a tmpfs on the container target path.
+                    _src="${_volspec%%:*}"
+                    _rest="${_volspec#*:}"
+                    if [ "$_src" != "$_volspec" ] && [ "${_src#/}" != "$_src" ]; then
+                        # host bind: /host/path:/container/path[:ro]
+                        add_arg "-v"
+                        add_arg "$_volspec"
+                    else
+                        # named volume or name:target → tmpfs on target
+                        _target="$_rest"
+                        case "$_volspec" in
+                            *:*)
+                                _target="${_volspec#*:}"
+                                _target="${_target%%:*}"  # drop :ro if any
+                                ;;
+                            *)
+                                _target="/data"
+                                ;;
+                        esac
+                        [ -n "$_target" ] || _target="/data"
+                        add_arg "--tmpfs"
+                        add_arg "${_target}:rw,exec,mode=1777,size=512m"
+                    fi
+                else
                     add_arg "-v"
-                    add_arg "${p#VOL }"
+                    add_arg "$_volspec"
                 fi
                 ;;
             DEV\ *)
@@ -396,10 +474,65 @@ cmd_start() {
 
     # Command + args from the manifest (if present)
     # This replaces every former per-app launch script.
+    # If RAVIOS_URL is set (open_browser flow) and this app is the default
+    # browser, the last argument (normally a local HTML) is replaced by the URL.
+    # Extra args from CLI (chromium https://example.com --temp) or open_browser
+    _url_override="${RAVIOS_URL:-}"
+    if [ -z "$_url_override" ] && [ -n "${RAVIOS_START_EXTRA_ARGS:-}" ]; then
+        for _ea in $RAVIOS_START_EXTRA_ARGS; do
+            case "$_ea" in
+                http://*|https://*|file://*)
+                    _url_override="$_ea"
+                    break
+                    ;;
+            esac
+        done
+        if [ -z "$_url_override" ]; then
+            for _ea in $RAVIOS_START_EXTRA_ARGS; do
+                case "$_ea" in
+                    -*) ;;
+                    *) _url_override="$_ea"; break ;;
+                esac
+            done
+        fi
+        case "$_url_override" in
+            ""|http://*|https://*|file://*|/*) ;;
+            *.*) _url_override="https://$_url_override" ;;
+        esac
+    fi
+
     if json_command_args "$json" > /tmp/ravios-cmd.$$ 2>/dev/null; then
-        while IFS= read -r carg; do
-            [ -n "$carg" ] && add_arg "$carg"
+        _cmd_count=0
+        while IFS= read -r _line; do
+            [ -n "$_line" ] && _cmd_count=$((_cmd_count + 1))
         done < /tmp/ravios-cmd.$$
+        _i=0
+        while IFS= read -r carg; do
+            [ -n "$carg" ] || continue
+            _i=$((_i + 1))
+            if [ -n "$_url_override" ] && [ "$_i" -eq "$_cmd_count" ]; then
+                add_arg "$_url_override"
+            else
+                add_arg "$carg"
+            fi
+        done < /tmp/ravios-cmd.$$
+        if [ "$_cmd_count" -eq 0 ]; then
+            if [ -n "$_url_override" ]; then
+                add_arg "$_url_override"
+            elif [ -n "${RAVIOS_START_EXTRA_ARGS:-}" ]; then
+                for _ea in $RAVIOS_START_EXTRA_ARGS; do
+                    add_arg "$_ea"
+                done
+            fi
+        fi
+    else
+        if [ -n "$_url_override" ]; then
+            add_arg "$_url_override"
+        elif [ -n "${RAVIOS_START_EXTRA_ARGS:-}" ]; then
+            for _ea in $RAVIOS_START_EXTRA_ARGS; do
+                add_arg "$_ea"
+            done
+        fi
     fi
     rm -f /tmp/ravios-cmd.$$
 
@@ -423,6 +556,9 @@ cmd_start() {
         state="$(container_state "$container")"
         if [ "$state" = "running" ]; then
             log "started $container"
+            if [ "$temp_mode" != "1" ]; then
+                maybe_open_browser "$json" || true
+            fi
             return 0
         fi
 
@@ -432,7 +568,12 @@ cmd_start() {
             docker logs --tail 50 "$container" 2>&1 || true
             docker rm -f "$container" >/dev/null 2>&1 || true
         else
-            err "container removed on exit (--rm). Use a TTY with interactive=true, or set a long-running command."
+            if [ "$temp_mode" = "1" ]; then
+                err "ephemeral container exited immediately (--rm). Often missing display/GPU or a crash before stay-resident."
+                err "retry with: ravi start $app --temp --logs   or check: docker events &"
+            else
+                err "container removed on exit (--rm). Use a TTY with interactive=true, or set a long-running command."
+            fi
         fi
         return 1
     fi
@@ -584,13 +725,10 @@ cmd_import() {
     [ -n "$cli" ] || cli="$(sanitize_cli_name "$image_ref")"
     [ -n "$cli" ] || { err "could not derive a cli_name from $image_ref"; return 1; }
 
-    # Ensure image exists locally (pull if missing)
-    if ! docker image inspect "$image_ref" >/dev/null 2>&1; then
-        log "image not found locally; pulling $image_ref ..."
-        if ! docker pull "$image_ref"; then
-            err "failed to pull $image_ref"
-            return 1
-        fi
+    # Ensure image exists locally (seed tar N/A here → registry → mirror)
+    if ! ensure_image_available "$image_ref" ""; then
+        err "failed to obtain image $image_ref (local/registry/mirror)"
+        return 1
     fi
 
     dest="$SEED_ROOT/$cli"
@@ -778,13 +916,14 @@ unset RAVI_ARGV0
 if [ "$invoked_as" != "ravi" ] && [ "$invoked_as" != "ravios-app" ]; then
     ensure_cli_links 2>/dev/null || true
     parse_global_flags "$@"
+    # shellcheck disable=SC2086
+    set -- $RAVIOS_REMAINING_ARGS
     if [ "$RAVIOS_LOGS" = "1" ]; then
         cmd_logs "$invoked_as"
         exit $?
     fi
-    # No materialised manifest required: resolve_app_dir uses the live
-    # system template for any local image without its own app.json.
-    cmd_start "$invoked_as"
+    # Remaining args (e.g. URL) forwarded: chromium google.com --temp
+    cmd_start "$invoked_as" "$@"
     exit $?
 fi
 

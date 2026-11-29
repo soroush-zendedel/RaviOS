@@ -1,0 +1,8 @@
+# RaviOS - Starship Configuration
+
+[memory_usage]
+disabled = false
+threshold = -1
+format = "[$symbol${ram}]($style) "
+symbol = "RAM "
+style = "bold dimmed green"

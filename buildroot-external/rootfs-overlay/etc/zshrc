@@ -1,0 +1,22 @@
+# RaviOS - Starship prompt
+if [[ -o interactive ]]; then
+
+    # Shared Starship configuration
+    export STARSHIP_CONFIG="/etc/ravios/starship.toml"
+
+    # Starship prompt
+    if (( $+commands[starship] )); then
+        eval "$(starship init zsh)"
+    fi
+
+    # Autosuggestions
+    if [[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
+        source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+    fi
+
+    # Syntax highlighting (must be loaded last)
+    if [[ -r /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
+        source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
+    fi
+
+fi

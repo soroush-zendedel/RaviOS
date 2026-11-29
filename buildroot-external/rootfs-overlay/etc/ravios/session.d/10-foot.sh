@@ -7,4 +7,4 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then
     exit 1
 fi
 
-exec /usr/bin/foot
+exec /usr/bin/foot --login-shell /bin/zsh
