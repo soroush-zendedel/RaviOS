@@ -1,8 +1,102 @@
-# RaviOS - Starship Configuration
+# RaviOS – Starship
+# memory_usage always visible on every prompt (threshold = -1)
 
+"$schema" = "https://starship.rs/config-schema.json"
+
+format = """
+$username\
+$directory\
+$git_branch\
+$git_status\
+$docker_context\
+$memory_usage\
+$cmd_duration\
+$line_break\
+$character\
+"""
+
+right_format = """
+$status\
+$time\
+"""
+
+add_newline = true
+command_timeout = 500
+
+[username]
+show_always = false
+style_user = "bold fg:#89b4fa"
+style_root = "bold fg:#f38ba8"
+format = "[$user]($style) "
+
+[directory]
+style = "bold fg:#cdd6f4"
+format = "[$path]($style) "
+truncation_length = 3
+truncation_symbol = ".../"
+home_symbol = "~"
+read_only = " 󰌾"
+read_only_style = "fg:#f38ba8"
+
+[git_branch]
+symbol = " "
+style = "fg:#a6e3a1"
+format = "[$symbol$branch]($style) "
+
+[git_status]
+style = "fg:#f9e2af"
+format = "[$all_status$ahead_behind]($style) "
+conflicted = " "
+ahead = "⇡${count} "
+behind = "⇣${count} "
+diverged = "⇕ "
+untracked = "? "
+stashed = "󰏗 "
+modified = "! "
+staged = "+ "
+renamed = "» "
+deleted = "✘ "
+
+[docker_context]
+symbol = "󰡨 "
+style = "fg:#89dceb"
+format = "[$symbol$context]($style) "
+only_with_files = false
+disabled = false
+
+[cmd_duration]
+min_time = 2000
+style = "fg:#f9e2af"
+format = "[took $duration]($style) "
+
+# Always show current RAM on every prompt
 [memory_usage]
 disabled = false
 threshold = -1
+symbol = "󰍛 "
+style = "fg:#f5c2e7"
 format = "[$symbol${ram}]($style) "
-symbol = "RAM "
-style = "bold dimmed green"
+
+[status]
+disabled = false
+style = "fg:#f38ba8"
+symbol = "✘ "
+success_symbol = ""
+format = "[$symbol$common_meaning$signal_name$maybe_int]($style) "
+
+[time]
+disabled = false
+time_format = "%H:%M"
+style = "fg:#6c7086"
+format = "[󰥔 $time]($style)"
+
+[character]
+success_symbol = "[❯](bold fg:#a6e3a1)"
+error_symbol = "[❯](bold fg:#f38ba8)"
+vimcmd_symbol = "[❮](bold fg:#89b4fa)"
+
+[line_break]
+disabled = false
+
+[os]
+disabled = true

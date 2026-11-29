@@ -1,0 +1,10 @@
+config BR2_PACKAGE_WL_CLIPBOARD
+    bool "wl-clipboard"
+    depends on BR2_PACKAGE_WAYLAND
+    select BR2_PACKAGE_WAYLAND_PROTOCOLS
+    help
+      Command-line copy and paste utilities for Wayland.
+
+      Provides wl-copy and wl-paste.
+
+      https://github.com/bugaevc/wl-clipboard

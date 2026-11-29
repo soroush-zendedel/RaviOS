@@ -6,8 +6,8 @@
 
 | Property | Value |
 |---|---|
-| Build ID | 20261129-165001-5436 |
-| Generated | 2026-11-29 16:54:00 +03:30 |
+| Build ID | 20261130-003311-3600 |
+| Generated | 2026-11-30 00:37:33 +03:30 |
 | Hostname | ravios |
 | Buildroot | 2026.08.2 |
 | Linux Kernel | 7.3.3 |
@@ -24,9 +24,9 @@
 | Docker Engine | y |
 | Docker CLI | y |
 | Kernel User Namespaces | y |
-| Installed Target packages | 99 |
-| BusyBox applet links | 263 |
-| Standalone executable files | 241 |
+| Installed Target packages | 106 |
+| BusyBox applet links | 262 |
+| Standalone executable files | 249 |
 | Non-BusyBox symbolic links | 40 |
 | Active Kernel options (=y or =m) | 1340 |
 
@@ -112,9 +112,12 @@
 |---|---|
 | alsa-lib | 1.2.16.1 |
 | bash | 5.2.37 |
+| bat | 0.26.1 |
 | bluez5_utils | 5.86 |
 | cairo | 1.18.4 |
 | dejavu | 2.37 |
+| eza | 0.23.3 |
+| fastfetch | 2.72.0 |
 | fcft | 3.3.2 |
 | fontconfig | 2.17.1 |
 | foot | 1.26.0 |
@@ -130,6 +133,7 @@
 | hwdata | 0.412 |
 | jpeg-turbo | 3.2.0 |
 | json-glib | 1.10.8 |
+| less | 704 |
 | llvm | 22.1.8 |
 | lua | 5.4.8 |
 | mesa3d | 26.1.8 |
@@ -141,6 +145,7 @@
 | ravios-gnome-desktop | 51.0 |
 | ravios-iso-codes | Not available |
 | ravios-libdisplay-info-03 | 0.3.0 |
+| ravios-nerd-font-jetbrains | 3.5.1 |
 | ravios-session | Unversioned |
 | ravios-xdg-desktop-portal | 1.21.1 |
 | seatd | 0.9.1 |
@@ -148,7 +153,9 @@
 | tiff | 4.7.2 |
 | wayland | 1.24.0 |
 | wireplumber | 0.5.14 |
+| wl-clipboard | 2.3.0 |
 | xkeyboard-config | 2.38 |
+| zoxide | 0.9.8 |
 | zsh | 5.9 |
 | zsh-autosuggestions | 0.7.1 |
 | zsh-syntax-highlighting | 0.8.0 |
@@ -337,7 +344,6 @@ These entries are installed symbolic links pointing to the BusyBox executable.
 | ipcs | `/usr/bin/ipcs` |
 | killall | `/usr/bin/killall` |
 | last | `/usr/bin/last` |
-| less | `/usr/bin/less` |
 | logger | `/usr/bin/logger` |
 | logname | `/usr/bin/logname` |
 | lsblk | `/usr/bin/lsblk` |
@@ -525,6 +531,7 @@ Regular executable files found in the standard command directories.
 - `/sbin/udevd`
 - `/usr/bin/acpi_listen`
 - `/usr/bin/aserver`
+- `/usr/bin/bat`
 - `/usr/bin/bits`
 - `/usr/bin/cairo-trace`
 - `/usr/bin/choom`
@@ -551,7 +558,9 @@ Regular executable files found in the standard command directories.
 - `/usr/bin/docker-proxy`
 - `/usr/bin/enosys`
 - `/usr/bin/exch`
+- `/usr/bin/eza`
 - `/usr/bin/fadvise`
+- `/usr/bin/fastfetch`
 - `/usr/bin/fc-cache`
 - `/usr/bin/fc-cat`
 - `/usr/bin/fc-conflist`
@@ -603,6 +612,8 @@ Regular executable files found in the standard command directories.
 - `/usr/bin/isosize`
 - `/usr/bin/json-glib-format`
 - `/usr/bin/json-glib-validate`
+- `/usr/bin/less`
+- `/usr/bin/lesskey`
 - `/usr/bin/libcamera-bug-report`
 - `/usr/bin/libevdev-tweak-device`
 - `/usr/bin/libinput`
@@ -672,11 +683,14 @@ Regular executable files found in the standard command directories.
 - `/usr/bin/wcurl`
 - `/usr/bin/whereis`
 - `/usr/bin/wireplumber`
+- `/usr/bin/wl-copy`
+- `/usr/bin/wl-paste`
 - `/usr/bin/wpctl`
 - `/usr/bin/wpexec`
 - `/usr/bin/xb-tool`
 - `/usr/bin/xmlcatalog`
 - `/usr/bin/xmllint`
+- `/usr/bin/zoxide`
 - `/usr/sbin/acpid`
 - `/usr/sbin/connmand`
 - `/usr/sbin/connmand-wait-online`
@@ -2225,7 +2239,7 @@ image disk.img {
 
     partition rootfs {
         partition-type-uuid = L
-        partition-uuid = 2ce91153-9522-4c16-beeb-382c7c036f53
+        partition-uuid = 36d63b85-78d7-48d4-bea9-68cddf11aba0
         image = "rootfs.ext2"
     }
 

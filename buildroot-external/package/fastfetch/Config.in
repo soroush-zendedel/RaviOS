@@ -1,0 +1,11 @@
+config BR2_PACKAGE_FASTFETCH
+	bool "fastfetch"
+	depends on BR2_USE_WCHAR
+	help
+	  A maintained, feature-rich and performance oriented, neofetch-like
+	  system information tool.
+
+	  https://github.com/fastfetch-cli/fastfetch
+
+comment "fastfetch needs a toolchain w/ wchar"
+	depends on !BR2_USE_WCHAR

@@ -1,0 +1,10 @@
+config BR2_PACKAGE_RAVIOS_NERD_FONT_JETBRAINS
+	bool "ravios-nerd-font-jetbrains"
+	select BR2_PACKAGE_FONTCONFIG
+	help
+	  JetBrains Mono Nerd Font for RaviOS terminal (Foot + Starship icons).
+
+	  Installs the patched TTF/OTF family under
+	  /usr/share/fonts/truetype/jetbrains-mono-nerd/
+
+	  https://github.com/ryanoasis/nerd-fonts

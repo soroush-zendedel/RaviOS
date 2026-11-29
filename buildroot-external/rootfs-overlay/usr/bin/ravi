@@ -862,9 +862,11 @@ cmd_refresh() {
 
     echo
     echo "Done: ${created} new, ${updated:-0} updated, ${skipped} skipped; CLI links refreshed."
-    echo "Example:  python-3-14"
-    echo "          ravi start python-3-14"
+    echo "Example:  python-alpine"
+    echo "          python-alpine --temp"
+    echo "          ravi start python-alpine"
     echo "Edit:     $SEED_ROOT/<cli_name>/app.json"
+    # Note: interactive ZSH sessions pick up new links via command_not_found_handler + rehash
 }
 
 # ---------------------------------------------------------------------------

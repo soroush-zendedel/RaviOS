@@ -1,20 +1,139 @@
-# RaviOS - Starship prompt
+# RaviOS – interactive ZSH setup
+# Keep this file lean: full `rehash` is very slow on this image (~seconds).
+
 if [[ -o interactive ]]; then
 
-    # Shared Starship configuration
-    export STARSHIP_CONFIG="/etc/ravios/starship.toml"
+    export STARSHIP_CONFIG="${STARSHIP_CONFIG:-/etc/ravios/starship.toml}"
+    export EDITOR="${EDITOR:-vi}"
+    export VISUAL="${VISUAL:-$EDITOR}"
+    export PAGER="${PAGER:-less}"
+    export LESS="-R"
+    export LANG="${LANG:-en_US.UTF-8}"
 
-    # Starship prompt
+    HISTFILE="${HISTFILE:-$HOME/.zsh_history}"
+    HISTSIZE=50000
+    SAVEHIST=50000
+    setopt SHARE_HISTORY
+    setopt HIST_IGNORE_DUPS
+    setopt HIST_IGNORE_SPACE
+    setopt HIST_REDUCE_BLANKS
+    setopt INC_APPEND_HISTORY
+    setopt EXTENDED_HISTORY
+    setopt AUTO_CD
+    setopt INTERACTIVE_COMMENTS
+    setopt NO_BEEP
+
+    # --- Keyboard bindings -----------------------------------------------
+    bindkey -e
+
+    bindkey $'\e[H' beginning-of-line
+    bindkey $'\e[F' end-of-line
+    bindkey $'\e[3~' delete-char
+    bindkey $'\e[2~' overwrite-mode
+    
+    # --- Starship ----------------------------------------------------------
     if (( $+commands[starship] )); then
         eval "$(starship init zsh)"
     fi
 
-    # Autosuggestions
+    # --- Plugins (syntax-highlighting must be last) -----------------------
     if [[ -r /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh ]]; then
         source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
+        ZSH_AUTOSUGGEST_HIGHLIGHT_STYLE='fg=#6c7086'
+        ZSH_AUTOSUGGEST_STRATEGY=(history completion)
     fi
 
-    # Syntax highlighting (must be loaded last)
+    # --- QoL aliases -------------------------------------------------------
+    if (( $+commands[eza] )); then
+        alias ls='eza --group-directories-first --icons=auto'
+        alias ll='eza -l --group-directories-first --icons=auto --git'
+        alias la='eza -la --group-directories-first --icons=auto --git'
+        alias tree='eza --tree --icons=auto'
+    elif (( $+commands[lsd] )); then
+        alias ls='lsd --group-dirs first'
+        alias ll='lsd -l --group-dirs first'
+        alias la='lsd -la --group-dirs first'
+    else
+        alias ll='ls -l'
+        alias la='ls -la'
+    fi
+
+    if (( $+commands[bat] )); then
+        alias cat='bat --paging=never'
+    elif (( $+commands[batcat] )); then
+        alias cat='batcat --paging=never'
+        alias bat='batcat'
+    fi
+
+    if (( $+commands[zoxide] )); then
+        eval "$(zoxide init zsh)"
+        alias cd='z'
+    fi
+
+    if (( $+commands[fzf] )); then
+        [[ -r /usr/share/fzf/key-bindings.zsh ]] && source /usr/share/fzf/key-bindings.zsh
+        [[ -r /usr/share/fzf/completion.zsh ]] && source /usr/share/fzf/completion.zsh
+    fi
+
+    alias dps='docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Image}}"'
+    alias dimg='docker images --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}\t{{.ID}}"'
+    alias rls='ravi list'
+    alias rst='ravi status'
+
+    # --- RaviOS CLI trampolines (NO full rehash — it is too slow here) ----
+    # After `ravi refresh`, /usr/bin/<cli_name> → ravi exists on disk even if
+    # ZSH's hash table is stale. Resolve by absolute path instead of rehash.
+    command_not_found_handler() {
+        local cmd="$1"
+        if [[ -z "$cmd" || "$cmd" == */* ]]; then
+            print -u2 "zsh: command not found: $cmd"
+            return 127
+        fi
+
+        # New symlink from ravi refresh?
+        if [[ -x "/usr/bin/$cmd" ]]; then
+            # Teach the hash table only this one name (cheap) then run
+            hash "$cmd=/usr/bin/$cmd" 2>/dev/null || true
+            "/usr/bin/$cmd" "${@[2,-1]}"
+            return $?
+        fi
+
+        if [[ -x /usr/bin/ravi && -f "/var/lib/docker/ravios-apps/$cmd/app.json" ]]; then
+            /usr/bin/ravi start "$cmd" "${@[2,-1]}"
+            return $?
+        fi
+
+        print -u2 "zsh: command not found: $cmd"
+        return 127
+    }
+
+    # Tab: offer names of ravi trampolines without rehashing the whole PATH
+    _ravios_cli_completer() {
+        # Only when completing the command word (position 1)
+        (( CURRENT == 1 )) || return 1
+        local -a clis
+        local f target
+        # Limit work: only consider names matching the typed prefix if any
+        local prefix="${words[1]}"
+        for f in /usr/bin/${prefix}*(N); do
+            [[ -L "$f" ]] || continue
+            target="$(readlink "$f" 2>/dev/null || true)"
+            case "$target" in
+                ravi|*ravi) clis+=("${f:t}") ;;
+            esac
+        done
+        (( ${#clis} )) || return 1
+        compadd -Q -a clis
+        return 0
+    }
+
+    # Insert our completer before the default ones (do not replace Tab widget)
+    autoload -Uz compinit
+    # -C: skip security check for speed on appliance
+    compinit -C 2>/dev/null || compinit 2>/dev/null || true
+    zstyle ':completion:*' completer _ravios_cli_completer _complete _ignored
+
+    # Syntax highlighting LAST
     if [[ -r /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then
         source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
     fi

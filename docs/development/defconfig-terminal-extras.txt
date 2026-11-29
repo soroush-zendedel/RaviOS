@@ -1,0 +1,14 @@
+# Add these lines to ravios_x86_64_defconfig
+
+# Terminal UX – already recommended earlier
+BR2_PACKAGE_WL_CLIPBOARD=y
+BR2_PACKAGE_FZF=y
+
+# New external packages (this tree)
+BR2_PACKAGE_RAVIOS_NERD_FONT_JETBRAINS=y
+BR2_PACKAGE_FASTFETCH=y
+
+# Optional if your Buildroot version ships them upstream
+# BR2_PACKAGE_BAT=y
+# BR2_PACKAGE_EZA=y
+# BR2_PACKAGE_ZOXIDE=y
