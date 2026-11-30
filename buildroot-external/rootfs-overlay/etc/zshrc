@@ -67,13 +67,47 @@ if [[ -o interactive ]]; then
 
     if (( $+commands[zoxide] )); then
         eval "$(zoxide init zsh)"
-        alias cd='z'
     fi
 
+
     if (( $+commands[fzf] )); then
-        [[ -r /usr/share/fzf/key-bindings.zsh ]] && source /usr/share/fzf/key-bindings.zsh
-        [[ -r /usr/share/fzf/completion.zsh ]] && source /usr/share/fzf/completion.zsh
+
+        # --- FZF general appearance --------------------------------------
+        export FZF_DEFAULT_OPTS='
+            --height=100%
+            --layout=reverse
+            --border
+            --info=inline
+            --prompt="> "
+            --pointer="▶"
+            --marker="✓"
+        '
+
+        # --- CTRL+T: File search with preview ----------------------------
+        export FZF_CTRL_T_OPTS="
+            --preview 'if [ -d {} ]; then ls -la --color=always -- {}; else bat --color=always --style=numbers --line-range=:200 -- {} 2>/dev/null || file {}; fi'
+            --preview-window=right:50%:wrap
+        "
+
+        # --- ALT+C: Directory search with preview -----------------------
+        export FZF_ALT_C_OPTS="
+            --preview 'eza --tree --level=2 --color=always -- {} 2>/dev/null || ls -la --color=always -- {}'
+            --preview-window=right:50%:wrap
+        "
+
+        # --- FZF shell integration --------------------------------------
+        eval "$(fzf --zsh)"
+
+        # --- Standalone fuzzy finder with preview ------------------------
+        ff() {
+            command fzf \
+                --preview 'if [ -d {} ]; then ls -la --color=always -- {}; else bat --color=always --style=numbers --line-range=:200 -- {} 2>/dev/null || file {}; fi' \
+                --preview-window=right:50%:wrap \
+                "$@"
+        }
+
     fi
+
 
     alias dps='docker ps --format "table {{.Names}}\t{{.Status}}\t{{.Image}}"'
     alias dimg='docker images --format "table {{.Repository}}:{{.Tag}}\t{{.Size}}\t{{.ID}}"'
@@ -132,6 +166,11 @@ if [[ -o interactive ]]; then
     # -C: skip security check for speed on appliance
     compinit -C 2>/dev/null || compinit 2>/dev/null || true
     zstyle ':completion:*' completer _ravios_cli_completer _complete _ignored
+    
+    # --- Interactive CD (fzf) ---------------------------------------------
+    if [[ -r /usr/share/zsh/plugins/zsh-interactive-cd/zsh-interactive-cd.plugin.zsh ]]; then
+        source /usr/share/zsh/plugins/zsh-interactive-cd/zsh-interactive-cd.plugin.zsh
+    fi
 
     # Syntax highlighting LAST
     if [[ -r /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh ]]; then

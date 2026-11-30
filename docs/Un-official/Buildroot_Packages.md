@@ -22,6 +22,14 @@ buildroot-external\package\starship\starship.mk
 buildroot-external\package\starship\starship.hash
 ```
 
+Get Hash:
+
+Exapmle:
+
+```Powershell
+docker exec ravios-dev sh -lc "echo '===== FZF ARCHIVE ====='; tar -tzf /tmp/ravios-package-hashes/fzf-0.75.0.tar.gz | head -35; echo; echo '===== FZF GO MODULE ====='; tar -xOzf /tmp/ravios-package-hashes/fzf-0.75.0.tar.gz fzf-0.75.0/go.mod | head -25; echo; echo '===== FZF LICENSE ====='; tar -tzf /tmp/ravios-package-hashes/fzf-0.75.0.tar.gz | grep -iE '(^|/)(license|copying)(\.|$)' | head -10; echo; echo '===== INTERACTIVE-CD ARCHIVE ====='; tar -tzf /tmp/ravios-package-hashes/zsh-interactive-cd-a1c47b444d6bd8ea8127bb11851acf131fe4adeb.tar.gz | head -35; echo; echo '===== INTERACTIVE-CD LICENSE AND PLUGIN ====='; tar -tzf /tmp/ravios-package-hashes/zsh-interactive-cd-a1c47b444d6bd8ea8127bb11851acf131fe4adeb.tar.gz | grep -iE 'license|plugin.*zsh|\.plugin\.zsh'; echo; echo '===== GO PACKAGE CONFIG EXAMPLE ====='; cat /workspace/buildroot/package/yq/Config.in"
+```
+
 then run this command:
 
 ```Powershell

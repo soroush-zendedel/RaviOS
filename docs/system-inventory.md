@@ -6,15 +6,15 @@
 
 | Property | Value |
 |---|---|
-| Build ID | 20261130-192440-1188 |
-| Generated | 2026-11-30 19:28:25 +03:30 |
+| Build ID | 20261130-223346-21792 |
+| Generated | 2026-11-30 22:39:16 +03:30 |
 | Hostname | ravios |
 | Buildroot | 2026.08.2 |
 | Linux Kernel | 7.3.3 |
 | BusyBox | 1.38.0 |
 | Docker Engine | 28.5.2 |
 | Docker Data mode | Create |
-| Requested disk size | 16G |
+| Requested disk size | 12G |
 | RootFS configured size | 1333M |
 
 ## Platform Summary
@@ -24,9 +24,9 @@
 | Docker Engine | y |
 | Docker CLI | y |
 | Kernel User Namespaces | y |
-| Installed Target packages | 106 |
+| Installed Target packages | 108 |
 | BusyBox applet links | 262 |
-| Standalone executable files | 249 |
+| Standalone executable files | 250 |
 | Non-BusyBox symbolic links | 40 |
 | Active Kernel options (=y or =m) | 1340 |
 
@@ -122,6 +122,7 @@
 | fontconfig | 2.17.1 |
 | foot | 1.26.0 |
 | freetype | 2.14.3 |
+| fzf | 0.75.0 |
 | gdk-pixbuf | 2.42.12 |
 | gmp | 6.3.0 |
 | gnutls | 3.8.13 |
@@ -158,6 +159,7 @@
 | zoxide | 0.9.8 |
 | zsh | 5.9 |
 | zsh-autosuggestions | 0.7.1 |
+| zsh-interactive-cd | Not available |
 | zsh-syntax-highlighting | 0.8.0 |
 
 ### Storage and System Tools
@@ -576,6 +578,7 @@ Regular executable files found in the standard command directories.
 - `/usr/bin/footclient`
 - `/usr/bin/fribidi`
 - `/usr/bin/fusermount3`
+- `/usr/bin/fzf`
 - `/usr/bin/gapplication`
 - `/usr/bin/gdbus`
 - `/usr/bin/gdk-pixbuf-csource`
@@ -2220,7 +2223,7 @@ image docker-data.ext4 {
         label = "revayat"
     }
 
-    size = 14793M
+    size = 10697M
 }
 
 image disk.img {
@@ -2229,7 +2232,7 @@ image disk.img {
         align = "1M"
     }
 
-    size = 16G
+    size = 12G
 
     partition efi {
         image = "efi-part.vfat"
@@ -2239,7 +2242,7 @@ image disk.img {
 
     partition rootfs {
         partition-type-uuid = L
-        partition-uuid = fa965582-71cc-4594-850a-9f05071398ec
+        partition-uuid = b62cd32c-cd6c-42a2-8e21-775590635123
         image = "rootfs.ext2"
     }
 

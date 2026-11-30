@@ -1,0 +1,9 @@
+config BR2_PACKAGE_ZSH_INTERACTIVE_CD
+	bool "zsh-interactive-cd"
+	depends on BR2_PACKAGE_ZSH
+	depends on BR2_PACKAGE_FZF
+	help
+	  Fish-like interactive tab completion for cd in Zsh,
+	  powered by fzf.
+
+	  https://github.com/johannjhang/zsh-interactive-cd
