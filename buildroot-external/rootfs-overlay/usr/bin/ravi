@@ -466,7 +466,7 @@ cmd_start() {
             _url="$(browser_url_from_extra_args "$json")"
             if [ -n "$_url" ]; then
                 log "opening in existing $container: $_url"
-                if docker exec "$container" chromium                         --no-sandbox --test-type --user-data-dir=/data                         --ozone-platform=wayland --new-window "$_url"                         >/dev/null 2>&1; then
+                if docker exec "$container" chromium --user-data-dir=/data --ozone-platform=wayland --new-window "$_url"                         >/dev/null 2>&1; then
                     return 0
                 fi
                 warn "could not open URL in existing container via chromium; instance left running"
@@ -534,8 +534,18 @@ cmd_start() {
     add_arg "--name"
     add_arg "$container"
 
-    # Security baseline – applied to every container
+    # Security baseline – applied to every container.
+    # Manifest may set "no_new_privileges": false when an app needs a
+    # setuid helper (e.g. Chromium chrome-sandbox). Default remains true.
+    _allow_new_privs=false
+    case "$(json_get "$json" no_new_privileges 2>/dev/null || echo true)" in
+        false|False|0|no|No) _allow_new_privs=true ;;
+    esac
     for sarg in $(security_baseline_args); do
+        if [ "$_allow_new_privs" = "true" ] && echo "$sarg" | grep -q 'no-new-privileges'; then
+            log "skipping no-new-privileges for $name (manifest no_new_privileges=false)"
+            continue
+        fi
         add_arg "$sarg"
     done
 
@@ -649,6 +659,15 @@ cmd_start() {
     for cap in $(json_get_array "$json" cap_drop 2>/dev/null || true); do
         [ -n "$cap" ] && add_arg "--cap-drop" && add_arg "$cap"
     done
+    # Optional security-opt list from manifest (e.g. seccomp profile for Chromium sandbox)
+    for sopt in $(json_get_array "$json" security_opt 2>/dev/null || true); do
+        [ -n "$sopt" ] && add_arg "--security-opt" && add_arg "$sopt"
+    done
+    # GUI apps need more than Docker default 64MB /dev/shm
+    if [ "$(json_resource_bool "$json" display 2>/dev/null || echo false)" = "true" ]; then
+        add_arg "--shm-size"
+        add_arg "256m"
+    fi
 
     # Bind local files/dirs referenced by CLI args (any image, not just python)
     # so `app ./file` works without per-image special cases.

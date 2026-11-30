@@ -1,6 +1,17 @@
 # RaviOS Chromium - minimal Wayland client with best-effort GPU/VAAPI
 # Apt mirrors: Arvan Cloud (including security)
 #
+# Security:
+#   - Non-root user "browser" (UID/GID 1000) is created and used at runtime.
+#   - entrypoint starts as root only long enough to fix volume ownership,
+#     then drops privileges with setpriv before exec'ing Chromium.
+#   - chrome-sandbox is NOT setuid (mode 755). Chromium then uses its
+#     user-namespace sandbox automatically — no --no-sandbox and no
+#     --disable-setuid-sandbox, so there is no yellow unsupported-flag bar.
+#   - Manifest may set security_opt seccomp=unconfined so nested user
+#     namespaces are not blocked by the default Docker seccomp profile.
+#   - Global no-new-privileges baseline stays enabled (no setuid needed).
+#
 # Persistent profile/cache (mounted at runtime from app.json volumes):
 #   /data  -> user-data-dir (history, cookies, local storage, ...)
 #   /cache -> disk-cache-dir (separately clearable)
@@ -43,29 +54,34 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* \
     && rm -rf /usr/share/doc /usr/share/man /usr/share/info \
     && if [ -f /usr/lib/chromium/chrome-sandbox ]; then \
-         chmod 4755 /usr/lib/chromium/chrome-sandbox; \
+         chmod 755 /usr/lib/chromium/chrome-sandbox; \
        fi \
-    && mkdir -p /data /cache /usr/share/ravios \
+    && groupadd --gid 1000 browser \
+    && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/browser \
+         --shell /usr/sbin/nologin --comment "RaviOS Chromium" browser \
+    && mkdir -p /data /cache /usr/share/ravios /tmp/runtime-browser \
+    && chown -R browser:browser /home/browser /data /cache /tmp/runtime-browser \
     && chmod 755 /data /cache
 
 COPY files/webui-wait.html /usr/share/ravios/webui-wait.html
+COPY files/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod 755 /usr/local/bin/entrypoint.sh
 
-WORKDIR /root
+# Do not switch USER here: entrypoint must start as root to chown volumes,
+# then drops to UID 1000 before exec.
+WORKDIR /home/browser
 
-ENV HOME=/root \
+ENV HOME=/home/browser \
     XDG_RUNTIME_DIR=/tmp/runtime-browser \
     WAYLAND_DISPLAY=wayland-1 \
     XDG_SESSION_TYPE=wayland \
     LIBGL_ALWAYS_SOFTWARE=0 \
     LIBVA_DRIVERS_PATH=/usr/lib/x86_64-linux-gnu/dri
 
-# --no-sandbox is required inside typical containers.
-# --test-type hides the yellow "unsupported flag: --no-sandbox" infobar.
-# Profile and cache live on Docker volumes mounted at /data and /cache.
+# No --no-sandbox / --test-type / --disable-setuid-sandbox. Namespace sandbox via non-setuid helper.
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 CMD [ \
     "chromium", \
-    "--no-sandbox", \
-    "--test-type", \
     "--user-data-dir=/data", \
     "--disk-cache-dir=/cache", \
     "--download-default-directory=/data/Downloads", \

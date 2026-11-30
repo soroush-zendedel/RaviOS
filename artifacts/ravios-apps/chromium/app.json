@@ -1,7 +1,7 @@
 {
   "name": "chromium",
   "cli_name": "chromium",
-  "version": "1.4.0",
+  "version": "1.6.1",
   "image": "ravios-chromium:latest",
   "container": "chromium",
   "autostart": false,
@@ -27,8 +27,6 @@
   },
   "command": [
     "chromium",
-    "--no-sandbox",
-    "--test-type",
     "--disable-dev-shm-usage",
     "--user-data-dir=/data",
     "--disk-cache-dir=/data/cache",
@@ -65,7 +63,7 @@
     }
   },
   "rm": false,
-  "description": "RaviOS Chromium via generic Application Manager. Profile+cache on ravios-data-chromium at /data. --no-sandbox/--test-type required inside the container until host User Namespace fully supports the Chromium sandbox. Use --temp for a stateless run.",
+  "description": "RaviOS Chromium. Non-root user browser (UID 1000). Uses Chromium's user-namespace sandbox (chrome-sandbox is non-setuid so no unsupported flags and no yellow infobar). No --no-sandbox. security_opt seccomp=unconfined allows nested user namespaces under Docker. Profile on ravios-data-chromium. Use --temp for a stateless run.",
   "environment": {
     "LANG": "C.UTF-8",
     "LIBGL_ALWAYS_SOFTWARE": "0"
@@ -74,5 +72,8 @@
     "LANG",
     "LC_ALL",
     "TZ"
+  ],
+  "security_opt": [
+    "seccomp=unconfined"
   ]
 }

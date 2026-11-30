@@ -563,7 +563,7 @@ maybe_open_browser() {
             state="$(docker inspect -f '{{.State.Running}}' "$bct" 2>/dev/null || echo false)"
             if [ "$state" = "true" ]; then
                 # Same flags as the manifest so the existing profile is used.
-                docker exec "$bct" chromium                     --no-sandbox                     --test-type                     --user-data-dir=/data                     --ozone-platform=wayland                     --new-window                     "$browser_url" >/dev/null 2>&1 && exit 0
+                docker exec "$bct" chromium --user-data-dir=/data --ozone-platform=wayland --new-window "$browser_url" >/dev/null 2>&1 && exit 0
             fi
         fi
 
