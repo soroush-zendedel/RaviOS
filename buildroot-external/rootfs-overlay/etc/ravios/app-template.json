@@ -37,5 +37,5 @@
     "url": "",
     "login_hint": ""
   },
-  "description": "Auto template for {{image}}. Image resolution order: local Docker → seed image.tar → primary registry → mirror (default docker.arvancloud.ir). Set extra.open_browser=true and extra.url to auto-open the system default browser after start."
+  "description": "Auto template for {{image}}. Image resolution order: local Docker → seed image.tar → primary registry → mirror (default docker.iranserver.com). Set extra.open_browser=true and extra.url to auto-open the system default browser after start."
 }

@@ -29,9 +29,9 @@ Windows:
 ```Powershell
 .\scripts\make-image-tar.ps1 portainer/portainer-ce:lts   artifacts\ravios-apps\portainer
 
-.\scripts\make-image-tar.ps1 portainer/portainer-ce:lts artifacts\ravios-apps\portainer --mirror docker.arvancloud.ir
+.\scripts\make-image-tar.ps1 portainer/portainer-ce:lts artifacts\ravios-apps\portainer --mirror docker.iranserver.com
 
-.\scripts\make-image-tar.ps1 getarcaneapp/manager:latest artifacts\ravios-apps\arcane --mirror docker.arvancloud.ir
+.\scripts\make-image-tar.ps1 getarcaneapp/manager:latest artifacts\ravios-apps\arcane --mirror docker.iranserver.com
 
 ```
 
@@ -49,5 +49,5 @@ docker save -o artifacts\ravios-apps\arcane\image.tar getarcaneapp/manager:lates
 Linux:
 
 ```Shell
-./scripts/make-image-tar.sh portainer/portainer-ce:lts artifacts/ravios-apps/portainer --mirror docker.arvancloud.ir
+./scripts/make-image-tar.sh portainer/portainer-ce:lts artifacts/ravios-apps/portainer --mirror docker.iranserver.com
 ```

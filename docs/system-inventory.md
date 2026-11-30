@@ -6,8 +6,8 @@
 
 | Property | Value |
 |---|---|
-| Build ID | 20261130-003311-3600 |
-| Generated | 2026-11-30 00:37:33 +03:30 |
+| Build ID | 20261130-192440-1188 |
+| Generated | 2026-11-30 19:28:25 +03:30 |
 | Hostname | ravios |
 | Buildroot | 2026.08.2 |
 | Linux Kernel | 7.3.3 |
@@ -2239,7 +2239,7 @@ image disk.img {
 
     partition rootfs {
         partition-type-uuid = L
-        partition-uuid = 36d63b85-78d7-48d4-bea9-68cddf11aba0
+        partition-uuid = fa965582-71cc-4594-850a-9f05071398ec
         image = "rootfs.ext2"
     }
 

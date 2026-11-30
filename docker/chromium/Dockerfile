@@ -14,9 +14,9 @@ ENV DEBIAN_FRONTEND=noninteractive \
 
 RUN rm -f /etc/apt/sources.list.d/* \
     && printf '%s\n' \
-        'deb http://mirror.arvancloud.ir/debian bookworm main contrib non-free non-free-firmware' \
-        'deb http://mirror.arvancloud.ir/debian bookworm-updates main contrib non-free non-free-firmware' \
-        'deb http://mirror.arvancloud.ir/debian-security bookworm-security main contrib non-free non-free-firmware' \
+        'deb http://mirror.iranserver.com/debian bookworm main contrib non-free non-free-firmware' \
+        'deb http://mirror.iranserver.com/debian bookworm-updates main contrib non-free non-free-firmware' \
+        'deb http://mirror.iranserver.com/debian-security bookworm-security main contrib non-free non-free-firmware' \
         > /etc/apt/sources.list
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

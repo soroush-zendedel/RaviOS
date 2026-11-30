@@ -170,6 +170,209 @@ cmd_status() {
 # ---------------------------------------------------------------------------
 # start – fully generic path (no special cases for any application)
 # ---------------------------------------------------------------------------
+
+# True when this app should treat positional args as browser URLs
+# (chromium google.com → https://google.com). All other apps pass args through.
+is_browser_app() {
+    _j="${1:-}"
+    _cli="$(json_get "$_j" cli_name 2>/dev/null || true)"
+    _nm="$(json_get "$_j" name 2>/dev/null || true)"
+    _img="$(json_get "$_j" image 2>/dev/null || true)"
+    _role="$(json_get "$_j" role 2>/dev/null || true)"
+    case "$_cli" in chromium|chrome|browser) return 0 ;; esac
+    case "$_nm" in chromium|chrome|browser) return 0 ;; esac
+    case "$_role" in browser) return 0 ;; esac
+    case "$_img" in *chromium*|*chrome*) return 0 ;; esac
+    return 1
+}
+
+# True if string looks like a navigable URL / hostname (not a random CLI token).
+# Accepts: https://…, http://…, file://…, google.com, localhost[:port], /path/to/file
+# Rejects: ls, -la, --version, plain words without a domain dot.
+looks_like_url() {
+    _u="${1:-}"
+    [ -n "$_u" ] || return 1
+    case "$_u" in
+        http://*|https://*|file://*) return 0 ;;
+        -*) return 1 ;;
+    esac
+    # Existing local file/dir → open as file://
+    if [ -e "$_u" ] || resolve_host_path "$_u" >/dev/null 2>&1; then
+        return 0
+    fi
+    case "$_u" in
+        localhost|localhost:* ) return 0 ;;
+        # hostname or host/path with at least one dot in the host part
+        *.*)
+            _host="$_u"
+            # strip path/query
+            _host="$(printf "%s" "$_host" | sed 's|[/?#].*||')"
+            # strip credentials if any
+            _host="$(printf "%s" "$_host" | sed 's|^[^@]*@||')"
+            # must look like domain or IPv4
+            case "$_host" in
+                *[!a-zA-Z0-9.-]*|'') return 1 ;;
+                *.*) return 0 ;;
+                *) return 1 ;;
+            esac
+            ;;
+        *) return 1 ;;
+    esac
+}
+
+# Pick a URL from extra CLI args only for browser apps. Empty if none.
+# Same spirit as other trampolines: only special-case when the arg *is* a URL;
+# otherwise leave args alone (chromium flags, etc.).
+browser_url_from_extra_args() {
+    _j="${1:-}"
+    is_browser_app "$_j" || { echo ""; return 0; }
+    _url="${RAVIOS_URL:-}"
+    if [ -n "$_url" ]; then
+        printf "%s" "$_url"
+        return 0
+    fi
+    _extra="${RAVIOS_START_EXTRA_ARGS:-}"
+    [ -n "$_extra" ] || { echo ""; return 0; }
+
+    for _ea in $_extra; do
+        case "$_ea" in
+            -*) continue ;;
+        esac
+        looks_like_url "$_ea" || continue
+        case "$_ea" in
+            http://*|https://*|file://*)
+                printf "%s" "$_ea"
+                return 0
+                ;;
+            /*)
+                printf "file://%s" "$_ea"
+                return 0
+                ;;
+            *)
+                # relative existing file?
+                _abs="$(resolve_host_path "$_ea" 2>/dev/null || true)"
+                if [ -n "$_abs" ]; then
+                    printf "file://%s" "$_abs"
+                    return 0
+                fi
+                # bare domain / host/path
+                printf "https://%s" "$_ea"
+                return 0
+                ;;
+        esac
+    done
+    echo ""
+}
+
+
+# Resolve a CLI arg to an absolute host path if it exists (relative to CWD or absolute).
+resolve_host_path() {
+    _a="${1:-}"
+    [ -n "$_a" ] || return 1
+    case "$_a" in
+        -*) return 1 ;;
+        /*)
+            [ -e "$_a" ] || return 1
+            printf "%s" "$_a"
+            return 0
+            ;;
+        *)
+            _pwd="$(pwd -P 2>/dev/null || pwd)"
+            if [ -e "$_pwd/$_a" ]; then
+                printf "%s" "$_pwd/$_a"
+                return 0
+            fi
+            if [ -e "$_a" ]; then
+                # relative path that exists via normal resolution
+                _p=$(cd "$(dirname "$_a")" 2>/dev/null && printf "%s/%s" "$(pwd -P)" "$(basename "$_a")")
+                [ -e "$_p" ] || return 1
+                printf "%s" "$_p"
+                return 0
+            fi
+            return 1
+            ;;
+    esac
+}
+
+# Bind-mount host paths referenced by extra args so every image can read them.
+# - Always mount CWD → CWD and set workdir when any local path arg exists
+# - Also mount absolute paths that fall outside CWD
+# Must be called BEFORE add_arg "$image".
+bind_host_paths_for_extra_args() {
+    _extra="${RAVIOS_START_EXTRA_ARGS:-}"
+    [ -n "$_extra" ] || return 0
+
+    _pwd="$(pwd -P 2>/dev/null || pwd)"
+    [ -n "$_pwd" ] || return 0
+
+    _need_cwd=0
+    _extra_mounts=""
+    for _ea in $_extra; do
+        _abs="$(resolve_host_path "$_ea" 2>/dev/null || true)"
+        [ -n "$_abs" ] || continue
+        case "$_abs" in
+            "$_pwd"|"$_pwd"/*) _need_cwd=1 ;;
+            *)
+                # path outside CWD — mount the file/dir itself
+                case " $_extra_mounts " in
+                    *" $_abs "*) ;;
+                    *) _extra_mounts="$_extra_mounts $_abs" ;;
+                esac
+                ;;
+        esac
+    done
+
+    if [ "$_need_cwd" = 1 ]; then
+        add_arg "-v"
+        add_arg "$_pwd:$_pwd"
+        add_arg "-w"
+        add_arg "$_pwd"
+        log "host bind: $_pwd -> $_pwd (workdir)"
+    fi
+    for _m in $_extra_mounts; do
+        [ -n "$_m" ] || continue
+        add_arg "-v"
+        if [ -d "$_m" ]; then
+            add_arg "$_m:$_m"
+        else
+            add_arg "$_m:$_m"
+        fi
+        log "host bind: $_m"
+    done
+}
+
+# Print image default CMD lines (one per line). Empty if none / inspect fails.
+image_default_cmd() {
+    docker image inspect "$1" --format '{{range .Config.Cmd}}{{println .}}{{end}}' 2>/dev/null || true
+}
+
+# True if image has a non-empty ENTRYPOINT
+image_has_entrypoint() {
+    _n="$(docker image inspect "$1" --format '{{len .Config.Entrypoint}}' 2>/dev/null || echo 0)"
+    [ "${_n:-0}" -gt 0 ] 2>/dev/null
+}
+
+
+# First token of image Config.Cmd (e.g. python3, node, /bin/sh)
+image_default_cmd_bin() {
+    image_default_cmd "$1" | sed -n '1p'
+}
+
+# Language launcher images: Config.Cmd is an interpreter binary.
+image_is_interpreter() {
+    _bin="$(image_default_cmd_bin "$1")"
+    _base="$(basename "$_bin" 2>/dev/null || echo "$_bin")"
+    case "$_base" in
+        python|python2|python3|python3.*|node|nodejs|ruby|ruby[0-9]*|perl|php|php[0-9]*|lua|luajit|deno|bun|R|rscript)
+            return 0
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+}
+
+
 cmd_start() {
     app="${1:-}"
     [ -n "$app" ] || { usage; return 1; }
@@ -258,36 +461,14 @@ cmd_start() {
     if [ "$temp_mode" != "1" ]; then
         state="$(container_state "$container")"
         if [ "$state" = "running" ]; then
-            # If user passed a URL/args, try to open in the existing instance
-            # (e.g. chromium google.com while chromium is already up).
-            _extra="${RAVIOS_START_EXTRA_ARGS:-}"
-            _url="${RAVIOS_URL:-}"
-            if [ -z "$_url" ] && [ -n "$_extra" ]; then
-                for _ea in $_extra; do
-                    case "$_ea" in
-                        http://*|https://*|file://*) _url="$_ea"; break ;;
-                    esac
-                done
-                if [ -z "$_url" ]; then
-                    for _ea in $_extra; do
-                        case "$_ea" in
-                            -*) ;;
-                            *) _url="$_ea"; break ;;
-                        esac
-                    done
-                fi
-                case "$_url" in
-                    ""|http://*|https://*|file://*|/*) ;;
-                    *.*) _url="https://$_url" ;;
-                esac
-            fi
+            # Browser only: open URL in the existing instance (chromium google.com).
+            # Non-browser apps: extra args require a new run — just report running.
+            _url="$(browser_url_from_extra_args "$json")"
             if [ -n "$_url" ]; then
                 log "opening in existing $container: $_url"
-                # Best-effort new window in existing Chromium profile
                 if docker exec "$container" chromium                         --no-sandbox --test-type --user-data-dir=/data                         --ozone-platform=wayland --new-window "$_url"                         >/dev/null 2>&1; then
                     return 0
                 fi
-                # Generic fallback: exec first extra arg list if not chromium-like
                 warn "could not open URL in existing container via chromium; instance left running"
                 return 0
             fi
@@ -469,68 +650,81 @@ cmd_start() {
         [ -n "$cap" ] && add_arg "--cap-drop" && add_arg "$cap"
     done
 
+    # Bind local files/dirs referenced by CLI args (any image, not just python)
+    # so `app ./file` works without per-image special cases.
+    if [ -z "$(browser_url_from_extra_args "$json")" ]; then
+        bind_host_paths_for_extra_args
+    fi
+
     # Image
     add_arg "$image"
 
-    # Command + args from the manifest (if present)
-    # This replaces every former per-app launch script.
-    # If RAVIOS_URL is set (open_browser flow) and this app is the default
-    # browser, the last argument (normally a local HTML) is replaced by the URL.
-    # Extra args from CLI (chromium https://example.com --temp) or open_browser
-    _url_override="${RAVIOS_URL:-}"
-    if [ -z "$_url_override" ] && [ -n "${RAVIOS_START_EXTRA_ARGS:-}" ]; then
-        for _ea in $RAVIOS_START_EXTRA_ARGS; do
-            case "$_ea" in
-                http://*|https://*|file://*)
-                    _url_override="$_ea"
-                    break
-                    ;;
-            esac
-        done
-        if [ -z "$_url_override" ]; then
-            for _ea in $RAVIOS_START_EXTRA_ARGS; do
-                case "$_ea" in
-                    -*) ;;
-                    *) _url_override="$_ea"; break ;;
-                esac
-            done
-        fi
-        case "$_url_override" in
-            ""|http://*|https://*|file://*|/*) ;;
-            *.*) _url_override="https://$_url_override" ;;
-        esac
-    fi
+    # Command + args:
+    # - Browser + URL: URL heuristic (replace/append URL only)
+    # - Manifest command present: use it, then append extras (resolved paths)
+    # - No manifest command + extras: keep image default CMD (via inspect),
+    #   then append extras — otherwise `docker run image file` REPLACES Cmd
+    #   (python:alpine → tries to exec "test.py" instead of "python3 test.py")
+    _url_override="$(browser_url_from_extra_args "$json")"
 
+    _cmd_count=0
     if json_command_args "$json" > /tmp/ravios-cmd.$$ 2>/dev/null; then
-        _cmd_count=0
         while IFS= read -r _line; do
             [ -n "$_line" ] && _cmd_count=$((_cmd_count + 1))
         done < /tmp/ravios-cmd.$$
+    else
+        : > /tmp/ravios-cmd.$$
+    fi
+
+    if [ -n "$_url_override" ]; then
         _i=0
         while IFS= read -r carg; do
             [ -n "$carg" ] || continue
             _i=$((_i + 1))
-            if [ -n "$_url_override" ] && [ "$_i" -eq "$_cmd_count" ]; then
+            if [ "$_i" -eq "$_cmd_count" ]; then
                 add_arg "$_url_override"
             else
                 add_arg "$carg"
             fi
         done < /tmp/ravios-cmd.$$
         if [ "$_cmd_count" -eq 0 ]; then
-            if [ -n "$_url_override" ]; then
-                add_arg "$_url_override"
-            elif [ -n "${RAVIOS_START_EXTRA_ARGS:-}" ]; then
-                for _ea in $RAVIOS_START_EXTRA_ARGS; do
-                    add_arg "$_ea"
-                done
-            fi
+            add_arg "$_url_override"
         fi
     else
-        if [ -n "$_url_override" ]; then
-            add_arg "$_url_override"
-        elif [ -n "${RAVIOS_START_EXTRA_ARGS:-}" ]; then
+        # Manifest command args first
+        while IFS= read -r carg; do
+            [ -n "$carg" ] || continue
+            add_arg "$carg"
+        done < /tmp/ravios-cmd.$$
+
+        # CMD policy when manifest has no command:
+        # - Interpreter image (python3/node/ruby/…): always keep Config.Cmd
+        # - Shell/OS image (sh/busybox/…): docker-native replace CMD
+        _prepend_img_cmd=0
+        if [ "$_cmd_count" -eq 0 ] && [ -n "${RAVIOS_START_EXTRA_ARGS:-}" ]; then
+            if ! image_has_entrypoint "$image" && image_is_interpreter "$image"; then
+                _prepend_img_cmd=1
+            fi
+        fi
+
+        if [ "$_prepend_img_cmd" = 1 ]; then
+            image_default_cmd "$image" > /tmp/ravios-imgcmd.$$ 2>/dev/null || true
+            while IFS= read -r _ic; do
+                [ -n "$_ic" ] || continue
+                add_arg "$_ic"
+            done < /tmp/ravios-imgcmd.$$
+            rm -f /tmp/ravios-imgcmd.$$
+        fi
+
+        # User extras; host paths → absolute (works with the bind mounts)
+        if [ -n "${RAVIOS_START_EXTRA_ARGS:-}" ]; then
             for _ea in $RAVIOS_START_EXTRA_ARGS; do
-                add_arg "$_ea"
+                _abs="$(resolve_host_path "$_ea" 2>/dev/null || true)"
+                if [ -n "$_abs" ]; then
+                    add_arg "$_abs"
+                else
+                    add_arg "$_ea"
+                fi
             done
         fi
     fi

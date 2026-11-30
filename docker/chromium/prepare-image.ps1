@@ -19,7 +19,7 @@
 [CmdletBinding()]
 param(
     [string]$ImageName = "ravios-chromium:latest",
-    [string]$BaseImage = "docker.arvancloud.ir/library/debian:bookworm-slim",
+    [string]$BaseImage = "docker.iranserver.com/library/debian:bookworm-slim",
     [switch]$Force
 )
 

@@ -582,7 +582,7 @@ maybe_open_browser() {
 # ---------------------------------------------------------------------------
 # Default registry mirror (Arvan Cloud). Override with /etc/ravios/registry-mirror
 # (single line) or RAVIOS_REGISTRY_MIRROR env.
-RAVIOS_REGISTRY_MIRROR="${RAVIOS_REGISTRY_MIRROR:-docker.arvancloud.ir}"
+RAVIOS_REGISTRY_MIRROR="${RAVIOS_REGISTRY_MIRROR:-docker.iranserver.com}"
 if [ -r /etc/ravios/registry-mirror ]; then
     _m="$(head -1 /etc/ravios/registry-mirror | tr -d '[:space:]')"
     [ -n "$_m" ] && RAVIOS_REGISTRY_MIRROR="$_m"
@@ -590,12 +590,12 @@ fi
 
 # Map an image reference to the configured mirror.
 # Examples:
-#   portainer/portainer-ce:lts  →  docker.arvancloud.ir/portainer/portainer-ce:lts
-#   nginx:alpine               →  docker.arvancloud.ir/library/nginx:alpine
-#   docker.io/library/nginx    →  docker.arvancloud.ir/library/nginx
+#   portainer/portainer-ce:lts  →  docker.iranserver.com/portainer/portainer-ce:lts
+#   nginx:alpine               →  docker.iranserver.com/library/nginx:alpine
+#   docker.io/library/nginx    →  docker.iranserver.com/library/nginx
 mirror_image_ref() {
     img="$1"
-    mirror="${RAVIOS_REGISTRY_MIRROR:-docker.arvancloud.ir}"
+    mirror="${RAVIOS_REGISTRY_MIRROR:-docker.iranserver.com}"
     [ -n "$img" ] || return 1
 
     # Strip docker.io/ prefix if present

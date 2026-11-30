@@ -4,8 +4,8 @@
 #
 # Usage:
 #   ./make-image-tar.sh portainer/portainer-ce:lts   artifacts/ravios-apps/portainer
-#   ./make-image-tar.sh portainer/portainer-ce:lts   artifacts/ravios-apps/portainer --mirror docker.arvancloud.ir
-#   ./make-image-tar.sh getarcaneapp/manager:latest artifacts/ravios-apps/arcane --mirror docker.arvancloud.ir
+#   ./make-image-tar.sh portainer/portainer-ce:lts   artifacts/ravios-apps/portainer --mirror docker.iranserver.com
+#   ./make-image-tar.sh getarcaneapp/manager:latest artifacts/ravios-apps/arcane --mirror docker.iranserver.com
 
 set -eu
 
@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
             ;;
         -h|--help)
             echo "Usage: $0 <image:tag> <app-seed-dir> [--mirror <host>]"
-            echo "Example: $0 portainer/portainer-ce:lts artifacts/ravios-apps/portainer --mirror docker.arvancloud.ir"
+            echo "Example: $0 portainer/portainer-ce:lts artifacts/ravios-apps/portainer --mirror docker.iranserver.com"
             exit 0
             ;;
         *)
@@ -42,7 +42,7 @@ done
 
 if [ -z "$IMAGE" ] || [ -z "$DEST_DIR" ]; then
     echo "Usage: $0 <image:tag> <app-seed-dir> [--mirror <host>]"
-    echo "Example: $0 portainer/portainer-ce:lts artifacts/ravios-apps/portainer --mirror docker.arvancloud.ir"
+    echo "Example: $0 portainer/portainer-ce:lts artifacts/ravios-apps/portainer --mirror docker.iranserver.com"
     exit 1
 fi
 

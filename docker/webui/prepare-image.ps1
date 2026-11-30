@@ -17,7 +17,7 @@
 # Base image resolution (first match that exists locally, else first for pull):
 #   openwebui/open-webui:latest
 #   registry.docker.ir/openwebui/open-webui:latest
-#   docker.arvancloud.ir/openwebui/open-webui:latest
+#   docker.iranserver.com/openwebui/open-webui:latest
 #   ghcr.io/open-webui/open-webui:main
 
 [CmdletBinding()]
@@ -37,7 +37,7 @@ $StampPath = Join-Path $DestDir ".prepare-stamp"
 $BaseImageCandidates = @(
     "openwebui/open-webui:latest",
     "registry.docker.ir/openwebui/open-webui:latest",
-    "docker.arvancloud.ir/openwebui/open-webui:latest",
+    "docker.iranserver.com/openwebui/open-webui:latest",
     "ghcr.io/open-webui/open-webui:main"
 )
 

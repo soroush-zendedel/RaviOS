@@ -3,8 +3,8 @@
 #
 # Usage:
 #   .\make-image-tar.ps1 portainer/portainer-ce:lts artifacts\ravios-apps\portainer
-#   .\make-image-tar.ps1 portainer/portainer-ce:lts artifacts\ravios-apps\portainer --mirror docker.arvancloud.ir
-#   .\make-image-tar.ps1 getarcaneapp/manager:latest artifacts\ravios-apps\arcane -Mirror docker.arvancloud.ir
+#   .\make-image-tar.ps1 portainer/portainer-ce:lts artifacts\ravios-apps\portainer --mirror docker.iranserver.com
+#   .\make-image-tar.ps1 getarcaneapp/manager:latest artifacts\ravios-apps\arcane -Mirror docker.iranserver.com
 #
 # When a mirror is set, the image is pulled from <mirror>/<image>
 # (official images without a slash get library/ prefix)
@@ -23,7 +23,7 @@ while ($i -lt $args.Count) {
     switch -Regex ($a) {
         '^(--mirror|--miror|-Mirror|-miror)$' {
             if ($i + 1 -ge $args.Count) {
-                Write-Error "option $a requires a host value (e.g. docker.arvancloud.ir)"
+                Write-Error "option $a requires a host value (e.g. docker.iranserver.com)"
                 exit 1
             }
             $Mirror = [string]$args[$i + 1]
@@ -42,8 +42,8 @@ Usage:
 
 Examples:
   .\make-image-tar.ps1 portainer/portainer-ce:lts artifacts\ravios-apps\portainer
-  .\make-image-tar.ps1 portainer/portainer-ce:lts artifacts\ravios-apps\portainer --mirror docker.arvancloud.ir
-  .\make-image-tar.ps1 getarcaneapp/manager:latest artifacts\ravios-apps\arcane -Mirror docker.arvancloud.ir
+  .\make-image-tar.ps1 portainer/portainer-ce:lts artifacts\ravios-apps\portainer --mirror docker.iranserver.com
+  .\make-image-tar.ps1 getarcaneapp/manager:latest artifacts\ravios-apps\arcane -Mirror docker.iranserver.com
 "@
             exit 0
         }
