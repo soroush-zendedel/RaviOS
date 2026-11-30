@@ -6,8 +6,8 @@
 
 | Property | Value |
 |---|---|
-| Build ID | 20261201-013114-21792 |
-| Generated | 2026-12-01 01:36:36 +03:30 |
+| Build ID | 20261201-015130-21792 |
+| Generated | 2026-12-01 02:04:43 +03:30 |
 | Hostname | ravios |
 | Buildroot | 2026.08.2 |
 | Linux Kernel | 7.3.3 |
@@ -28,7 +28,7 @@
 | BusyBox applet links | 262 |
 | Standalone executable files | 250 |
 | Non-BusyBox symbolic links | 40 |
-| Active Kernel options (=y or =m) | 1340 |
+| Active Kernel options (=y or =m) | 1343 |
 
 ## Important Notes
 
@@ -802,6 +802,8 @@ CONFIG_NET_NS=y
 CONFIG_PID_NS=y
 CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
+CONFIG_SECURITY=y
+CONFIG_SECURITY_YAMA=y
 CONFIG_USER_NS=y
 CONFIG_UTS_NS=y
 ```
@@ -1701,6 +1703,7 @@ CONFIG_INET_TUNNEL=m
 CONFIG_INIT_STACK_ALL_ZERO=y
 CONFIG_INOTIFY_USER=y
 CONFIG_INSTRUCTION_DECODER=y
+CONFIG_INTEGRITY=y
 CONFIG_INTEL_GTT=y
 CONFIG_INTEL_MEI=y
 CONFIG_INTEL_MEI_ME=y
@@ -2242,7 +2245,7 @@ image disk.img {
 
     partition rootfs {
         partition-type-uuid = L
-        partition-uuid = 45fb61a0-00fe-43e3-abc1-daf5cea1cd31
+        partition-uuid = a3658e4f-e86e-483f-88e2-9b699414c0ad
         image = "rootfs.ext2"
     }
 
