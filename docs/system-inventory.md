@@ -6,15 +6,15 @@
 
 | Property | Value |
 |---|---|
-| Build ID | 20261201-015130-21792 |
-| Generated | 2026-12-01 02:04:43 +03:30 |
+| Build ID | 20261201-030806-21792 |
+| Generated | 2026-12-01 03:11:40 +03:30 |
 | Hostname | ravios |
 | Buildroot | 2026.08.2 |
 | Linux Kernel | 7.3.3 |
 | BusyBox | 1.38.0 |
 | Docker Engine | 28.5.2 |
 | Docker Data mode | Create |
-| Requested disk size | 16G |
+| Requested disk size | 12G |
 | RootFS configured size | 1333M |
 
 ## Platform Summary
@@ -2226,7 +2226,7 @@ image docker-data.ext4 {
         label = "revayat"
     }
 
-    size = 14793M
+    size = 10697M
 }
 
 image disk.img {
@@ -2235,7 +2235,7 @@ image disk.img {
         align = "1M"
     }
 
-    size = 16G
+    size = 12G
 
     partition efi {
         image = "efi-part.vfat"
@@ -2245,7 +2245,7 @@ image disk.img {
 
     partition rootfs {
         partition-type-uuid = L
-        partition-uuid = a3658e4f-e86e-483f-88e2-9b699414c0ad
+        partition-uuid = 6e26ed85-335d-4a2d-bc4e-a8c036f5fd60
         image = "rootfs.ext2"
     }
 

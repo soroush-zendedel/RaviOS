@@ -22,6 +22,7 @@ echo "===== RaviOS post-build: rootfs stays free of Docker image tarballs ====="
 
 chmod 0755 "$TARGET_DIR/etc/init.d/S05ravios-groups" 2>/dev/null || true
 chmod 0755 "$TARGET_DIR/etc/init.d/S50docker-data"
+chmod 0755 "$TARGET_DIR/etc/init.d/S51ravios-user-data" 2>/dev/null || true
 chmod 0755 "$TARGET_DIR/etc/init.d/S60dockerd"
 chmod 0755 "$TARGET_DIR/etc/init.d/S70ravios-apps"
 chmod 0755 "$TARGET_DIR/usr/sbin/ravios-docker-data"

@@ -1,0 +1,47 @@
+#!/bin/sh
+# RaviOS mutable user data on the Docker Data partition
+#
+# RootFS must stay free of growing user content. After S50docker-data mounts
+# /var/lib/docker, create app data dirs on that filesystem and expose a
+# stable convenience symlink at /Downloads.
+
+DOCKER_ROOT="/var/lib/docker"
+CHROMIUM_DOWNLOADS="$DOCKER_ROOT/ravios-apps/chromium/downloads"
+DOWNLOADS_LINK="/Downloads"
+
+ensure_chromium_downloads() {
+    # Only when Docker Data is actually mounted (not a plain empty dir on rootfs)
+    if ! mountpoint -q "$DOCKER_ROOT" 2>/dev/null; then
+        if ! awk -v mp="$DOCKER_ROOT" '$2 == mp { found=1 } END { exit !found }' /proc/mounts 2>/dev/null; then
+            echo "ravios-user-data: $DOCKER_ROOT not mounted, skip Downloads setup"
+            return 0
+        fi
+    fi
+
+    mkdir -p "$CHROMIUM_DOWNLOADS" || return 1
+    # Chromium container runs as UID/GID 1000 (user browser)
+    chown -R 1000:1000 "$CHROMIUM_DOWNLOADS" 2>/dev/null || true
+    chmod 755 "$CHROMIUM_DOWNLOADS" 2>/dev/null || true
+
+    # Convenience path on root: symlink only (no real files on RootFS)
+    if [ -L "$DOWNLOADS_LINK" ] || [ ! -e "$DOWNLOADS_LINK" ]; then
+        ln -sfn "$CHROMIUM_DOWNLOADS" "$DOWNLOADS_LINK"
+    elif [ -d "$DOWNLOADS_LINK" ] && [ -z "$(ls -A "$DOWNLOADS_LINK" 2>/dev/null)" ]; then
+        # Empty directory left from an older experiment → replace with symlink
+        rmdir "$DOWNLOADS_LINK" 2>/dev/null && ln -sfn "$CHROMIUM_DOWNLOADS" "$DOWNLOADS_LINK"
+    else
+        echo "ravios-user-data: WARN: $DOWNLOADS_LINK exists and is not an empty dir/symlink; left unchanged"
+    fi
+}
+
+case "$1" in
+    start)
+        ensure_chromium_downloads
+        ;;
+    stop) ;;
+    *)
+        echo "Usage: $0 {start|stop}"
+        exit 1
+        ;;
+esac
+exit 0

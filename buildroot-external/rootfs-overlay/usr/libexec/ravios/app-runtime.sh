@@ -463,8 +463,16 @@ resolve_resources() {
         source="$(json_volume_source "$json" "$volname")"
         readonly="$(json_volume_readonly "$json" "$volname")"
         if [ -n "$source" ]; then
-            # Host path bind (e.g. docker.sock)
+            # Host path bind (e.g. docker.sock, Downloads folder)
             [ -n "$target" ] || target="$source"
+            # Ensure host directory exists for path binds (not sockets/files only)
+            if [ -d "$source" ] || [ ! -e "$source" ]; then
+                case "$source" in
+                    /*)
+                        mkdir -p "$source" 2>/dev/null || true
+                        ;;
+                esac
+            fi
             if [ "$readonly" = "true" ]; then
                 echo "VOLUME:${source}:${target}:ro"
             else

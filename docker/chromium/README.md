@@ -43,3 +43,13 @@ This builds the Docker image and saves the tar to the same `artifacts/ravios-chr
 - Foot: native host binary (session hook `10-foot.sh`)
 - Chromium: Docker container `ravios-chromium:latest` (session hook `05-chromium.sh`)
 - GPU: best-effort; full acceleration expected on real Intel/AMD hardware
+
+## Host downloads
+
+Downloads are stored on the **Docker Data** partition (not RootFS):
+
+- Real path: `/var/lib/docker/ravios-apps/chromium/downloads`
+- Convenience symlink: `/Downloads` → that path
+- Container path: `/home/browser/Downloads` (bind mount)
+
+See `docs/development/chromium-host-downloads.md`.

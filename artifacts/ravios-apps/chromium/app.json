@@ -1,7 +1,7 @@
 {
   "name": "chromium",
   "cli_name": "chromium",
-  "version": "1.6.1",
+  "version": "1.7.3",
   "image": "ravios-chromium:latest",
   "container": "chromium",
   "autostart": false,
@@ -22,6 +22,12 @@
         "name": "ravios-data-chromium",
         "target": "/data",
         "persistent": true
+      },
+      {
+        "name": "chromium-downloads",
+        "source": "/var/lib/docker/ravios-apps/chromium/downloads",
+        "target": "/home/browser/Downloads",
+        "persistent": true
       }
     ]
   },
@@ -30,7 +36,7 @@
     "--disable-dev-shm-usage",
     "--user-data-dir=/data",
     "--disk-cache-dir=/data/cache",
-    "--download-default-directory=/data/Downloads",
+    "--download-default-directory=/home/browser/Downloads",
     "--ozone-platform=wayland",
     "--enable-features=VaapiVideoDecoder,VaapiVideoEncoder,VaapiIgnoreDriverChecks,CanvasOopRasterization,UseOzonePlatform,AcceleratedVideoEncoder,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL",
     "--ignore-gpu-blocklist",
@@ -63,7 +69,7 @@
     }
   },
   "rm": false,
-  "description": "RaviOS Chromium. Non-root user browser (UID 1000). Uses Chromium's user-namespace sandbox (chrome-sandbox is non-setuid so no unsupported flags and no yellow infobar). No --no-sandbox. security_opt seccomp=unconfined allows nested user namespaces under Docker. Profile on ravios-data-chromium. Use --temp for a stateless run.",
+  "description": "RaviOS Chromium. Non-root browser (UID 1000), user-namespace sandbox. Profile/cache on volume ravios-data-chromium at /data. Downloads use Chromium's default path /home/browser/Downloads, bind-mounted from Docker Data at /var/lib/docker/ravios-apps/chromium/downloads. Host /Downloads is a symlink to that directory. Use --temp for a stateless run.",
   "environment": {
     "LANG": "C.UTF-8",
     "LIBGL_ALWAYS_SOFTWARE": "0"
