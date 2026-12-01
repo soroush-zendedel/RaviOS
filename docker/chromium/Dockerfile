@@ -60,6 +60,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && useradd --uid 1000 --gid 1000 --create-home --home-dir /home/browser \
          --shell /usr/sbin/nologin --comment "RaviOS Chromium" browser \
     && mkdir -p /data /cache /usr/share/ravios /tmp/runtime-browser \
+    /etc/chromium/policies/managed \
     && chown -R browser:browser /home/browser /data /cache /tmp/runtime-browser \
     && chmod 755 /data /cache
 

@@ -48,8 +48,9 @@ This builds the Docker image and saves the tar to the same `artifacts/ravios-chr
 
 Downloads are stored on the **Docker Data** partition (not RootFS):
 
-- Real path: `/var/lib/docker/ravios-apps/chromium/downloads`
+- Docker volume: `ravios-data-chromium`
+- Real path: `/var/lib/docker/volumes/ravios-data-chromium/_data/Downloads`
 - Convenience symlink: `/Downloads` → that path
-- Container path: `/home/browser/Downloads` (bind mount)
+- Container path: `/data/Downloads`
 
 See `docs/development/chromium-host-downloads.md`.

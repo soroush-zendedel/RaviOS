@@ -24,10 +24,10 @@
         "persistent": true
       },
       {
-        "name": "chromium-downloads",
-        "source": "/var/lib/docker/ravios-apps/chromium/downloads",
-        "target": "/home/browser/Downloads",
-        "persistent": true
+        "name": "ravios-chromium-download-policy",
+        "source": "/etc/chromium/policies/managed/90-ravios-downloads.json",
+        "target": "/etc/chromium/policies/managed/90-ravios-downloads.json",
+        "readonly": true
       }
     ]
   },
@@ -36,7 +36,6 @@
     "--disable-dev-shm-usage",
     "--user-data-dir=/data",
     "--disk-cache-dir=/data/cache",
-    "--download-default-directory=/home/browser/Downloads",
     "--ozone-platform=wayland",
     "--enable-features=VaapiVideoDecoder,VaapiVideoEncoder,VaapiIgnoreDriverChecks,CanvasOopRasterization,UseOzonePlatform,AcceleratedVideoEncoder,AcceleratedVideoDecodeLinuxGL,AcceleratedVideoDecodeLinuxZeroCopyGL",
     "--ignore-gpu-blocklist",
@@ -69,7 +68,7 @@
     }
   },
   "rm": false,
-  "description": "RaviOS Chromium. Non-root browser (UID 1000), user-namespace sandbox. Profile/cache on volume ravios-data-chromium at /data. Downloads use Chromium's default path /home/browser/Downloads, bind-mounted from Docker Data at /var/lib/docker/ravios-apps/chromium/downloads. Host /Downloads is a symlink to that directory. Use --temp for a stateless run.",
+  "description": "RaviOS Chromium. Non-root browser (UID 1000), user-namespace sandbox. Profile, cache and downloads are stored persistently in the ravios-data-chromium volume mounted at /data. Host /Downloads is a symlink to the volume's Downloads directory. Use --temp for a stateless run.",
   "environment": {
     "LANG": "C.UTF-8",
     "LIBGL_ALWAYS_SOFTWARE": "0"

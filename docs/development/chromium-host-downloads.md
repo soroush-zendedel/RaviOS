@@ -1,48 +1,66 @@
-# Chromium downloads on Docker Data (not RootFS)
 
-## Problem
+# Chromium Downloads on Docker Data
 
-Chromium runs in a minimal container. Downloads must be usable on the host, but
-**RootFS must not accumulate mutable user content**. RaviOS already isolates
-Docker state on a dedicated **Docker Data** partition mounted at:
+## Storage Architecture
+
+Chromium uses one persistent Docker named volume for its profile,
+cache and downloads.
+
+The volume is:
+
+`ravios-data-chromium`
+
+Container mount:
+
+`/data`
+
+Host volume path:
+
+`/var/lib/docker/volumes/ravios-data-chromium/_data`
+
+Downloads directory:
+
+`/data/Downloads` inside the container.
+
+Host downloads directory:
+
+`/var/lib/docker/volumes/ravios-data-chromium/_data/Downloads`
+
+Convenience path:
+
+`/Downloads`
+
+`/Downloads` is a symlink to the host volume Downloads directory.
+
+## Storage Layout
 
 ```text
-/var/lib/docker
+Chromium Container
+└── /data
+    ├── Default/
+    ├── cache/
+    └── Downloads/
+             │
+             ▼
+Docker Data
+└── /var/lib/docker/volumes/ravios-data-chromium/_data/
+    ├── Default/
+    ├── cache/
+    └── Downloads/
+             ▲
+             │ symlink
+RootFS       │
+└── /Downloads
 ```
 
-Putting real files at `/Downloads` on the root filesystem would violate that
-model (same class of issue as letting Docker write into RootFS).
-
-## Design
-
-| Role | Location |
-|------|----------|
-| Real download storage | `/var/lib/docker/ravios-apps/chromium/downloads` (Docker Data partition) |
-| Bind into container | → `/home/browser/Downloads` |
-| Convenience path for users | `/Downloads` → **symlink** to the path above |
-| Browser profile / cache | Docker volume `ravios-data-chromium` → `/data` (also under Docker Data via volume metadata) |
-
-```text
-RootFS                          Docker Data partition
-──────                          ─────────────────────
-/Downloads  ────────symlink──►  /var/lib/docker/ravios-apps/chromium/downloads
-                                /var/lib/docker/volumes/...  (profile volume)
-                                /var/lib/docker/...          (engine data)
-```
-
-Only the symlink lives on RootFS. All growing download bytes live on Docker Data.
-
-
-## Why `/home/browser/Downloads` (not a path under `/data`)
-
-The image sets `HOME=/home/browser`. Chromium defaults to `$HOME/Downloads` and
-the download UI often keeps that path in profile preferences. Binding the path
-Chromium actually writes to avoids downloads landing only inside the container
-home while host `/Downloads` stays empty.
+Only the symlink exists on RootFS. Downloaded files remain
+on the Docker Data partition.
 
 ## Manifest
 
-`artifacts/ravios-apps/chromium/app.json`:
+`artifacts/ravios-apps/chromium/app.json`
+
+The only persistent volume required by Chromium is:
 
 ```json
 "volumes": [
@@ -50,67 +68,62 @@ home while host `/Downloads` stays empty.
     "name": "ravios-data-chromium",
     "target": "/data",
     "persistent": true
-  },
-  {
-    "name": "chromium-downloads",
-    "source": "/var/lib/docker/ravios-apps/chromium/downloads",
-    "target": "/home/browser/Downloads",
-    "persistent": true
   }
 ]
 ```
 
-Flags:
+Chromium flags:
 
 ```text
 --user-data-dir=/data
 --disk-cache-dir=/data/cache
---download-default-directory=/home/browser/Downloads
+--download-default-directory=/data/Downloads
 ```
 
-## Boot integration
+No additional bind mount is required for downloads.
 
-`etc/init.d/S51ravios-user-data` runs **after** `S50docker-data` (which mounts
-`/var/lib/docker`) and:
+## Boot Integration
 
-1. Verifies `/var/lib/docker` is a mountpoint
-2. Creates `.../ravios-apps/chromium/downloads`
-3. Sets ownership to UID/GID **1000** (container user `browser`)
-4. Ensures `/Downloads` is a symlink to that directory
+`etc/init.d/S51ravios-user-data` runs after Docker Data is mounted
+and before Docker daemon startup.
+
+It:
+
+1. Verifies Docker Data is mounted.
+2. Creates the named-volume data directory if necessary.
+3. Creates the Downloads directory.
+4. Sets ownership to UID/GID 1000.
+5. Creates or updates `/Downloads` symlink.
+
+Docker registers and uses the named volume later during application startup.
 
 ## Permissions
 
-Container Chromium runs as non-root UID 1000. On a live system:
+Chromium runs as non-root UID 1000.
 
-```sh
-# Usually done by S51; manual repair if needed:
-mkdir -p /var/lib/docker/ravios-apps/chromium/downloads
-chown -R 1000:1000 /var/lib/docker/ravios-apps/chromium/downloads
-ln -sfn /var/lib/docker/ravios-apps/chromium/downloads /Downloads
+Downloads directory ownership:
+
+```text
+1000:1000
 ```
 
-## User workflow
+Expected host path:
 
-1. `chromium` (or `ravi start chromium`)
-2. Download a file in the browser
-3. Open it from the host via `/Downloads/...` or the real path under
-   `/var/lib/docker/ravios-apps/chromium/downloads/`
-4. Use host applications to open/move files (no viewers inside the image)
+```text
+/var/lib/docker/volumes/ravios-data-chromium/_data/Downloads
+```
 
-## Why not only a Docker named volume?
+## User Workflow
 
-Named volumes already live on Docker Data, but their host path is opaque
-(`.../volumes/<name>/_data`). An explicit bind under `ravios-apps/` plus
-`/Downloads` gives a stable, documented location for users and scripts.
+1. Start Chromium.
+2. Download files normally.
+3. Access downloads through `/Downloads`.
+4. Other host applications can access the same files.
 
-## Security
+## Design Principles
 
-- Bind is read-write for downloads only
-- Do not bind sensitive host trees into the container
-- Profile remains on the named volume, separate from the downloads tree
-
-## Related
-
-- Docker Data architecture: `docs/development/docker-data-storage.md`
-- Application manifests: `docs/development/application-manifast.md`
-- Chromium image: `docker/chromium/README.md`
+- Keep mutable user data off RootFS.
+- Keep Chromium profile, cache and downloads in one persistent volume.
+- Avoid redundant bind mounts.
+- Expose user files through stable host-level symlinks.
+- Preserve the volume across container recreation.
