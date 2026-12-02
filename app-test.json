@@ -1,0 +1,21 @@
+{
+  "name": "test-app",
+  "resources": {
+    "config_files": [
+      {
+        "name": "download-policy",
+        "source": "config/downloads.json",
+        "target": "/etc/example/downloads.json",
+        "version": "4",
+        "readonly": true
+      },
+      {
+        "name": "app-settings",
+        "source": "config/settings.conf",
+        "target": "/etc/example/settings.conf",
+        "version": "1",
+        "readonly": false
+      }
+    ]
+  }
+}
