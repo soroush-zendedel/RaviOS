@@ -89,7 +89,9 @@ $DestDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPa
 if (-not (Test-Path -LiteralPath $DestDir)) {
     New-Item -ItemType Directory -Path $DestDir -Force | Out-Null
 }
-$Out = Join-Path $DestDir "image.tar"
+$ImageDir = Join-Path $DestDir "image"
+if (-not (Test-Path -LiteralPath $ImageDir)) { New-Item -ItemType Directory -Path $ImageDir -Force | Out-Null }
+$Out = Join-Path $ImageDir "image.tar"
 
 $PullRef = $Image
 if ($Mirror) {

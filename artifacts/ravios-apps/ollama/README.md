@@ -1,10 +1,16 @@
-# Ollama app seed
+# Ollama Bundle
 
-Place offline artifacts here (no automated prepare-image script yet):
+Layout (Bundle SSOT):
 
-- `image.tar` — Docker image archive for `ravi-ollama:cpu`
-  (formerly `artifacts/ollama-bundle/image/ravi-ollama-image.tar`)
-- `models/qwen2.5-0.5b.tar` — model blob archive
-  (formerly `artifacts/ollama-bundle/models/qwen2.5-0.5b.tar`)
+```
+ollama/
+├── app.json
+├── image/           ← Docker image archive (e.g. ravi-ollama-cpu.tar)
+├── models/          ← offline model archives (see models/README.md)
+├── config/
+├── configs/         ← runtime-managed (created on first start if needed)
+├── scripts/
+└── assets/
+```
 
-`app.json` controls load order, networks, volumes and autostart.
+`app.json` controls identity, ports, volumes, environment and `extra.model_*`.

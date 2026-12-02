@@ -125,6 +125,6 @@ docker exec -it ravios-dev make -C /workspace/buildroot O=/workspace/output BR2_
 .\build.ps1 -CleanRootfs
 .\build.ps1 -RefreshConfig
 
-.\build.ps1 -Target VMware -DockerData Create -DiskSize 12G
+.\build.ps1 -Target VMware -DockerData Create -DiskSize 8G
 
 ```

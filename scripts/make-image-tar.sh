@@ -58,8 +58,8 @@ mirror_ref() {
     esac
 }
 
-mkdir -p "$DEST_DIR"
-OUT="$DEST_DIR/image.tar"
+mkdir -p "$DEST_DIR/image"
+OUT="$DEST_DIR/image/image.tar"
 
 PULL_REF="$IMAGE"
 if [ -n "$MIRROR" ]; then

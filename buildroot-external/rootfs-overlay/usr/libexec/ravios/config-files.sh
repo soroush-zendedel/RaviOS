@@ -1,9 +1,24 @@
 #!/bin/sh
 #
-# RaviOS Config Files Manager
+# RaviOS Config Files Manager  (Phase 3 – Bundle SSOT)
 #
 # Shared library for resources.config_files.
 # Source this file; do not execute it directly.
+#
+# Architecture (Application-Manager-Config.md §3.3 / §3.4 / §6):
+#
+#   <app-bundle>/
+#   ├── config/          ← pristine source files shipped with the Bundle
+#   └── configs/         ← runtime-managed persistent copies
+#       └── <name>/
+#           ├── config
+#           ├── .version
+#           └── backups/
+#
+# The managed directory lives INSIDE the application Bundle so that the
+# Bundle remains the Single Source of Truth.  A global override is still
+# possible via RAVIOS_CONFIG_ROOT for migration / testing, but the default
+# is Bundle-relative.
 #
 # Parser output:
 #   name|source|target|version|readonly
@@ -13,7 +28,9 @@
 #   VOLUME:host_path:container_path[:ro]
 #
 
-CONFIG_FILES_ROOT="${RAVIOS_CONFIG_ROOT:-/var/lib/docker/ravios-configs}"
+# When RAVIOS_CONFIG_ROOT is set it is used as an absolute storage root
+# (legacy / test mode).  Otherwise storage is <app_dir>/configs/.
+CONFIG_FILES_ROOT="${RAVIOS_CONFIG_ROOT:-}"
 CONFIG_FILES_PARSER="${RAVIOS_CONFIG_PARSER:-/usr/libexec/ravios/config-files-parser.awk}"
 
 # ------------------------------------------------------------
@@ -112,10 +129,15 @@ config_files_check_absolute_path() {
 }
 
 config_files_validate_storage_root() {
+    # Empty means "use <app_dir>/configs" (Bundle SSOT mode).
+    if [ -z "$CONFIG_FILES_ROOT" ]; then
+        return 0
+    fi
+
     case "$CONFIG_FILES_ROOT" in
-        ''|/*) ;;
+        /*) ;;
         *)
-            config_files_error "storage root must be absolute"
+            config_files_error "storage root must be absolute when set"
             return 1
             ;;
     esac
@@ -131,6 +153,18 @@ config_files_validate_storage_root() {
     config_files_check_absolute_path "$CONFIG_FILES_ROOT"
 }
 
+# Resolve the managed-config directory for one application.
+# Prefers Bundle-local configs/ (SSOT); falls back to global root if set.
+config_files_app_storage() {
+    _cfs_app_dir="$1"
+    _cfs_app_name="$2"
+
+    if [ -n "$CONFIG_FILES_ROOT" ]; then
+        printf '%s/%s\n' "$CONFIG_FILES_ROOT" "$_cfs_app_name"
+    else
+        printf '%s/configs\n' "$_cfs_app_dir"
+    fi
+}
 # ------------------------------------------------------------
 # Source file validation
 # ------------------------------------------------------------
@@ -314,19 +348,21 @@ config_files_prepare_one() {
         config_files_check_source_path "$_cfs_app_dir" "$_cfs_source"
     )" || return 1
 
-    _cfs_config_dir="$CONFIG_FILES_ROOT/$_cfs_app_name/$_cfs_name"
+    # Managed storage lives under the Bundle (…/configs/<name>/) unless a
+    # global RAVIOS_CONFIG_ROOT override is active.
+    _cfs_storage="$(config_files_app_storage "$_cfs_app_dir" "$_cfs_app_name")"
+    _cfs_config_dir="$_cfs_storage/$_cfs_name"
     _cfs_config="$_cfs_config_dir/config"
     _cfs_version_file="$_cfs_config_dir/.version"
     _cfs_backup_dir="$_cfs_config_dir/backups"
     _cfs_lock="$_cfs_config_dir/.lock"
 
-    config_files_check_absolute_path "$CONFIG_FILES_ROOT" || return 1
+    config_files_check_absolute_path "$_cfs_storage" || return 1
 
     mkdir -p "$_cfs_config_dir" || {
         config_files_error "cannot create config directory: $_cfs_config_dir"
         return 1
     }
-
     # Re-check after creation. This also catches unexpected symlink components.
     config_files_check_absolute_path "$_cfs_config_dir" || return 1
 
@@ -485,18 +521,20 @@ config_files_prepare() {
 
     config_files_validate_storage_root || return 1
 
-    mkdir -p "$CONFIG_FILES_ROOT" || {
-        config_files_error "cannot create config storage root: $CONFIG_FILES_ROOT"
-        return 1
-    }
-
-    config_files_check_absolute_path "$CONFIG_FILES_ROOT" || return 1
+    # In Bundle-SSOT mode the storage root is <app_dir>/configs and is created
+    # per-config inside prepare_one.  Only create a global root when overridden.
+    if [ -n "$CONFIG_FILES_ROOT" ]; then
+        mkdir -p "$CONFIG_FILES_ROOT" || {
+            config_files_error "cannot create config storage root: $CONFIG_FILES_ROOT"
+            return 1
+        }
+        config_files_check_absolute_path "$CONFIG_FILES_ROOT" || return 1
+    fi
 
     _cfs_parsed="$(mktemp /tmp/ravios-config-files-parsed.XXXXXX 2>/dev/null)" || {
         config_files_error "cannot create parser temporary file"
         return 1
     }
-
     _cfs_output="$(mktemp /tmp/ravios-config-files-output.XXXXXX 2>/dev/null)" || {
         config_files_error "cannot create output temporary file"
         rm -f "$_cfs_parsed"

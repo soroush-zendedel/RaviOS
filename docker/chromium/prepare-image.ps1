@@ -2,7 +2,7 @@
 # Called automatically by build.ps1. Safe to run manually.
 #
 # Output (new convention):
-#   artifacts/ravios-apps/chromium/image.tar
+#   artifacts/ravios-apps/chromium/image/image.tar
 #   artifacts/ravios-apps/chromium/.prepare-stamp
 #   artifacts/ravios-apps/chromium/app.json  (must already exist)
 #
@@ -27,7 +27,9 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $Dockerfile = Join-Path $ProjectRoot "docker\chromium\Dockerfile"
 $DestDir = Join-Path $ProjectRoot "artifacts\ravios-apps\chromium"
-$DestTar = Join-Path $DestDir "image.tar"
+$ImageDir = Join-Path $DestDir "image"
+New-Item -ItemType Directory -Force -Path $ImageDir | Out-Null
+$DestTar = Join-Path $ImageDir "image.tar"
 $StampPath = Join-Path $DestDir ".prepare-stamp"
 
 if (-not (Test-Path -LiteralPath $Dockerfile)) {
@@ -163,7 +165,7 @@ if ($needSave) {
     if ($LASTEXITCODE -ne 0) { throw "docker save failed" }
 
     $mb = [math]::Round((Get-Item -LiteralPath $DestTar).Length / 1MB, 1)
-    Write-Host "Done. Tar size: $mb MB (artifacts/ravios-apps/chromium/image.tar)"
+    Write-Host "Done. Tar size: $mb MB (artifacts/ravios-apps/chromium/image/image.tar)"
 
     Write-Stamp -ImageId $imageId -DockerfileHash $dockerfileHash -BaseImageName $BaseImage
     Write-Host "Updated prepare stamp."

@@ -2,11 +2,14 @@
 # RaviOS Application Runtime – common library
 # Sourced by /usr/bin/ravi
 #
-# Implements the generic, manifest-driven execution model described in
-# docs/development/application-manifast.md.
+# Implements the Bundle-driven Application Manager architecture.
+# Every managed application is defined by a complete, validated Bundle under
+# SEED_ROOT (/var/lib/docker/ravios-apps/<app>/). The Bundle is the Single
+# Source of Truth. Virtual / temporary manifests are not used for normal
+# operations.
 #
-# No application-specific launch scripts. Every app that supplies a valid
-# manifest is started through the same code path.
+# No application-specific launch scripts. Behaviour is described by app.json,
+# bundled configuration, and the generic runtime.
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -294,12 +297,13 @@ find_app_dir() {
 
 
 # ---------------------------------------------------------------------------
-# Default-template resolution (no per-image manifest file)
+# Template helpers – used ONLY by explicit "ravi import"
 # ---------------------------------------------------------------------------
-# If an app has no app.json under SEED_ROOT, but a local Docker image matches
-# the cli_name, the runtime renders /etc/ravios/app-template.json in a temp
-# file and uses that. Changing the system template immediately affects every
-# image that has not been explicitly imported (materialised) under SEED_ROOT.
+# Normal application resolution never uses these functions.
+# They exist solely so that "ravi import <image>" can materialise a starting
+# Bundle (app.json) which the user can then edit.  After import the Bundle
+# becomes the Single Source of Truth; the live template is never consulted
+# again for that application.
 
 RAVIOS_APP_TEMPLATE="${RAVIOS_APP_TEMPLATE:-/etc/ravios/app-template.json}"
 RAVIOS_DEFAULT_NETWORK="${RAVIOS_DEFAULT_NETWORK:-ravios-net}"
@@ -319,80 +323,81 @@ sanitize_cli_name() {
 # Render the system template to a temp file; print path to that app.json.
 # Caller may keep or discard the file. Not written under SEED_ROOT.
 render_default_manifest() {
-    cli="$1"
-    image_ref="$2"
-    vol_name="ravios-data-${cli}"
-    TEMPLATE="${RAVIOS_APP_TEMPLATE:-/etc/ravios/app-template.json}"
-    out="/tmp/ravios-default-${cli}.json"
+    # Prefixed names: do not clobber caller variables (POSIX sh has no local).
+    _rdm_cli="$1"
+    _rdm_image="$2"
+    _rdm_vol="ravios-data-${_rdm_cli}"
+    _rdm_template="${RAVIOS_APP_TEMPLATE:-/etc/ravios/app-template.json}"
+    _rdm_out="/tmp/ravios-default-${_rdm_cli}.json"
 
-    if [ -r "$TEMPLATE" ]; then
+    if [ -r "$_rdm_template" ]; then
         sed \
-            -e "s|{{cli_name}}|$cli|g" \
-            -e "s|{{image}}|$image_ref|g" \
-            -e "s|{{default_network}}|$RAVIOS_DEFAULT_NETWORK|g" \
-            -e "s|{{volume_name}}|$vol_name|g" \
-            "$TEMPLATE" > "$out"
+            -e "s|{{cli_name}}|${_rdm_cli}|g" \
+            -e "s|{{image}}|${_rdm_image}|g" \
+            -e "s|{{default_network}}|${RAVIOS_DEFAULT_NETWORK}|g" \
+            -e "s|{{volume_name}}|${_rdm_vol}|g" \
+            "$_rdm_template" > "$_rdm_out"
     else
-        cat > "$out" << EOF
+        cat > "$_rdm_out" << EOF
 {
-  "name": "$cli",
-  "cli_name": "$cli",
+  "name": "${_rdm_cli}",
+  "cli_name": "${_rdm_cli}",
   "version": "auto",
-  "image": "$image_ref",
-  "container": "$cli",
+  "image": "${_rdm_image}",
+  "container": "${_rdm_cli}",
   "autostart": false,
   "restart": "no",
   "resources": {
     "display": false,
     "gpu": false,
     "audio": false,
-    "networks": [ { "name": "$RAVIOS_DEFAULT_NETWORK", "mode": "shared" } ],
-    "volumes": [ { "name": "$vol_name", "target": "/data", "persistent": true } ]
+    "networks": [ { "name": "${RAVIOS_DEFAULT_NETWORK}", "mode": "shared" } ],
+    "volumes": [ { "name": "${_rdm_vol}", "target": "/data", "persistent": true } ]
   },
   "environment": {},
   "env_from_host": [],
-  "description": "Fallback default for $image_ref"
+  "description": "Fallback default for ${_rdm_image}"
 }
 EOF
     fi
-    printf '%s\n' "$out"
+    printf '%s\n' "$_rdm_out"
 }
 
-# Resolve to a directory that contains app.json:
-#   1) real seed dir under SEED_ROOT (custom / imported)
-#   2) else virtual: render default template for matching local image
-# Prints the directory path. For virtual apps the dir is /tmp/ravios-virt-<cli>
-# containing only app.json (ephemeral).
+# Resolve to a validated application Bundle directory under SEED_ROOT.
+# Virtual / temporary manifests are no longer created during normal operations
+# (Single Source of Truth architecture). A valid Bundle is required.
+#
+# Prints the absolute Bundle directory path on success.
+# Returns non-zero if the Bundle is missing or fails validation.
+BUNDLE_VALIDATOR="${BUNDLE_VALIDATOR:-/usr/libexec/ravios/bundle-validator.sh}"
+
 resolve_app_dir() {
     query="$1"
-    if dir="$(find_app_dir "$query" 2>/dev/null)"; then
-        printf '%s\n' "$dir"
-        return 0
+    dir="$(find_app_dir "$query" 2>/dev/null)" || {
+        err "No valid application Bundle found for '$query' under $SEED_ROOT"
+        err "Raw Docker images are not automatically treated as RaviOS applications."
+        err "Use an explicit import operation to create a complete Bundle first."
+        return 1
+    }
+
+    # Level-2 Bundle validation (manifest + structure + referenced files)
+    if [ -x "$BUNDLE_VALIDATOR" ]; then
+        if ! "$BUNDLE_VALIDATOR" bundle "$dir" >/dev/null 2>&1; then
+            err "Application Bundle for '$query' failed validation:"
+            "$BUNDLE_VALIDATOR" bundle "$dir" 2>&1 | while IFS= read -r line; do
+                err "  $line"
+            done
+            return 1
+        fi
+    else
+        # Fallback: at least require a readable app.json
+        if [ ! -f "$dir/app.json" ] || [ ! -s "$dir/app.json" ]; then
+            err "Invalid Bundle: missing or empty app.json in $dir"
+            return 1
+        fi
     fi
 
-    img=""
-    if docker_ready; then
-        # Use a temp file to avoid pipeline subshell losing the value
-        _imgf="/tmp/ravios-imgmatch.$$"
-        : > "$_imgf"
-        docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null |             grep -v ':<none>$' | grep -v '^<none>' | while IFS= read -r i; do
-            [ -n "$i" ] || continue
-            s="$(sanitize_cli_name "$i")"
-            if [ "$s" = "$query" ]; then
-                printf '%s\n' "$i" > "$_imgf"
-                break
-            fi
-        done
-        img="$(cat "$_imgf" 2>/dev/null || true)"
-        rm -f "$_imgf"
-    fi
-    [ -n "$img" ] || return 1
-
-    vdir="/tmp/ravios-virt-${query}"
-    mkdir -p "$vdir"
-    json="$(render_default_manifest "$query" "$img")"
-    cp "$json" "$vdir/app.json"
-    printf '%s\n' "$vdir"
+    printf '%s\n' "$dir"
     return 0
 }
 
@@ -411,7 +416,7 @@ container_state() {
 }
 
 # ---------------------------------------------------------------------------
-# Load resource providers
+# Load resource providers + configuration manager
 # ---------------------------------------------------------------------------
 # shellcheck source=/dev/null
 . "$PROVIDER_DIR/display.sh"
@@ -423,6 +428,60 @@ container_state() {
 . "$PROVIDER_DIR/network.sh"
 # shellcheck source=/dev/null
 . "$PROVIDER_DIR/volume.sh"
+
+# Configuration File Manager (Phase 3) – managed copies under Bundle configs/
+if [ -r /usr/libexec/ravios/config-files.sh ]; then
+    # shellcheck source=/dev/null
+    . /usr/libexec/ravios/config-files.sh
+fi
+
+# ---------------------------------------------------------------------------
+# Bundle image archive discovery
+# ---------------------------------------------------------------------------
+# Phase 5 stores archives under <bundle>/image/*.tar (not a fixed image.tar).
+# Prefer the first non-empty .tar / .tar.gz; fall back to legacy image.tar.
+find_bundle_image_archive() {
+    _fb_dir="$1"
+    [ -d "$_fb_dir" ] || return 1
+
+    if [ -d "$_fb_dir/image" ]; then
+        for _fb_f in "$_fb_dir/image"/*.tar "$_fb_dir/image"/*.tar.gz "$_fb_dir/image"/*.tgz; do
+            [ -f "$_fb_f" ] && [ -s "$_fb_f" ] || continue
+            printf '%s\n' "$_fb_f"
+            return 0
+        done
+    fi
+
+    # Legacy single-file location (pre-Phase-5)
+    if [ -s "$_fb_dir/image.tar" ]; then
+        printf '%s\n' "$_fb_dir/image.tar"
+        return 0
+    fi
+    return 1
+}
+
+# ---------------------------------------------------------------------------
+# Configuration resolution (resources.config_files)
+# ---------------------------------------------------------------------------
+# Calls the generic config-files manager and emits:
+#   CONFIG_CHANGED:<name>
+#   VOLUME:host_path:container_path[:ro]
+# Safe to call when the manifest has no config_files (no-op / success).
+resolve_config_files() {
+    _rcf_app_dir="$1"
+    _rcf_app_name="$2"
+    _rcf_json="$3"
+
+    # Manager not present or no config_files in manifest → nothing to do
+    if ! type config_files_prepare >/dev/null 2>&1; then
+        return 0
+    fi
+    if ! grep -q '"config_files"' "$_rcf_json" 2>/dev/null; then
+        return 0
+    fi
+
+    config_files_prepare "$_rcf_app_dir" "$_rcf_app_name" "$_rcf_json"
+}
 
 # ---------------------------------------------------------------------------
 # Resource resolution
@@ -638,16 +697,17 @@ ensure_image_available() {
         return 0
     fi
 
-    # 2) Offline seed tarball
+    # 2) Offline seed / Bundle image archive
+    # The archive must remain in the Bundle after loading (SSOT requirement).
+    # Never delete or move the original tar.
     if [ -n "$image_tar" ] && [ -s "$image_tar" ]; then
-        log "loading offline seed $image_tar ..."
+        log "loading image archive $image_tar ..."
         if docker load -i "$image_tar"; then
-            rm -f "$image_tar"
             if docker image inspect "$image" >/dev/null 2>&1; then
                 return 0
             fi
             # load succeeded but tag may differ — still try pull paths
-            warn "seed loaded but image tag '$image' not found after load"
+            warn "archive loaded but image tag '$image' not found after load"
         else
             warn "docker load of $image_tar failed"
         fi
@@ -907,38 +967,38 @@ ensure_secret_key() {
 ensure_cli_links() {
     # Symlinks are created on the *running Linux appliance* only (never stored
     # in the Windows-side overlay). Safe and simple.
+    #
+    # IMPORTANT: use prefixed locals only.  Never assign to bare `cli` here —
+    # callers (e.g. cmd_import) keep their own `cli` in the same POSIX shell
+    # scope and would otherwise see it overwritten with the last linked app
+    # (often "webui").
     _link_cli() {
-        cli="$1"
-        [ -n "$cli" ] || return 0
-        link="$CLI_LINK_DIR/$cli"
-        if [ -L "$link" ]; then
-            target="$(readlink "$link" 2>/dev/null || true)"
-            case "$target" in
+        _lc_name="$1"
+        [ -n "$_lc_name" ] || return 0
+        _lc_link="$CLI_LINK_DIR/$_lc_name"
+        if [ -L "$_lc_link" ]; then
+            _lc_target="$(readlink "$_lc_link" 2>/dev/null || true)"
+            case "$_lc_target" in
                 ravi|*ravi) return 0 ;;
             esac
-        elif [ -e "$link" ]; then
+        elif [ -e "$_lc_link" ]; then
             return 0
         fi
-        ln -sf ravi "$link" 2>/dev/null || true
+        ln -sf ravi "$_lc_link" 2>/dev/null || true
     }
 
-    # Explicit manifests
+    # Only valid application Bundles receive CLI aliases.
+    # Raw Docker images no longer get automatic CLI links.
     if [ -d "$SEED_ROOT" ]; then
-        for dir in "$SEED_ROOT"/*; do
-            [ -f "$dir/app.json" ] || continue
-            cli="$(json_get "$dir/app.json" cli_name 2>/dev/null || true)"
-            [ -n "$cli" ] || cli="$(json_get "$dir/app.json" name 2>/dev/null || true)"
-            _link_cli "$cli"
-        done
-    fi
-
-    # Local images without a materialised manifest → still get a CLI name
-    # so the user can type the name directly; runtime uses the live template.
-    if docker_ready; then
-        docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null |             grep -v ':<none>$' | grep -v '^<none>' | while IFS= read -r img; do
-            [ -n "$img" ] || continue
-            cli="$(sanitize_cli_name "$img")"
-            _link_cli "$cli"
+        for _ecl_dir in "$SEED_ROOT"/*; do
+            [ -f "$_ecl_dir/app.json" ] || continue
+            # Optional: require validation before linking
+            if [ -x "$BUNDLE_VALIDATOR" ]; then
+                "$BUNDLE_VALIDATOR" bundle "$_ecl_dir" >/dev/null 2>&1 || continue
+            fi
+            _ecl_cli="$(json_get "$_ecl_dir/app.json" cli_name 2>/dev/null || true)"
+            [ -n "$_ecl_cli" ] || _ecl_cli="$(json_get "$_ecl_dir/app.json" name 2>/dev/null || true)"
+            _link_cli "$_ecl_cli"
         done
     fi
 }

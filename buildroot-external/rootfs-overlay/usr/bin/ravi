@@ -46,30 +46,30 @@ Usage: ravi <command> [args]
        <cli_name> [--temp|--logs]
 
 Commands:
-  list              List discovered apps and their status
-  status [app]      Show status for one app or all apps
+  list              List valid application Bundles and their status
+  status [app]      Show status for one Bundle or all Bundles
   start <app> [--temp]  Start app (--temp = no persistent volumes)
   stop <app>        Stop a running app container
   restart <app>     Stop then start
   remove <app>      Stop and remove the container (volumes kept)
   logs <app>        Show the last 33 lines of container logs
-  import <image>    Materialise a customisable manifest (copy of system template)
+  import <image>    Explicitly create a complete application Bundle from an image
                     Options: --name <cli_name>  |  --update
-  import --scan     List local images still using the live default template
-                    Options: --yes  (materialise all)
-  refresh [--force] Scan local Docker images; create missing manifests + CLI links
-                    --force re-writes manifests with version "auto" from template
-  install-cli       Create /usr/bin/<cli_name> symlinks for every app
+  import --scan     List local images that do not yet have a Bundle
+                    Options: --yes  (create Bundles for all)
+  refresh           Discover existing Bundles, validate them, refresh CLI links
+                    (does not create Bundles from raw Docker images)
+  install-cli       Create /usr/bin/<cli_name> symlinks for every valid Bundle
 
 Flags (symlink or start):
   --temp            Ephemeral independent container (--rm, unique name, no shared volumes)
   --logs            Show last 33 log lines and exit
 
-Default shared network: ravios-net
-Default persistent volume: ravios-data-<cli_name> -> /data
-
-Images without their own manifest use /etc/ravios/app-template.json live.
-import materialises a private copy you can edit per image.
+Architecture notes:
+  - Only validated application Bundles under /var/lib/docker/ravios-apps/ are managed.
+  - A raw Docker image is never treated as a RaviOS application automatically.
+  - Use "ravi import" to materialise a complete Bundle from an image.
+  - Default shared network: ravios-net
 USAGE
 }
 
@@ -78,12 +78,17 @@ USAGE
 # ---------------------------------------------------------------------------
 cmd_list() {
     printf "%-16s %-14s %-10s %-10s %s\n" "APP" "CONTAINER" "STATE" "SOURCE" "VERSION"
-    seen=""
 
-    # 1) Explicit manifests under SEED_ROOT
+    # Only valid application Bundles under SEED_ROOT are listed.
+    # Raw Docker images are never shown as managed applications.
     if [ -d "$SEED_ROOT" ]; then
         for dir in "$SEED_ROOT"/*; do
             [ -f "$dir/app.json" ] || continue
+            # Optional validation – skip Bundles that fail Level-2 checks
+            if [ -x "${BUNDLE_VALIDATOR:-/usr/libexec/ravios/bundle-validator.sh}" ]; then
+                "${BUNDLE_VALIDATOR:-/usr/libexec/ravios/bundle-validator.sh}" \
+                    bundle "$dir" >/dev/null 2>&1 || continue
+            fi
             name="$(json_get "$dir/app.json" name 2>/dev/null || basename "$dir")"
             ver="$(json_get "$dir/app.json" version 2>/dev/null || echo "-")"
             container="$(json_get "$dir/app.json" container 2>/dev/null || echo "-")"
@@ -94,34 +99,7 @@ cmd_list() {
             else
                 state="?"
             fi
-            printf "%-16s %-14s %-10s %-10s %s\n" "$name" "$container" "$state" "manifest" "$ver"
-            seen="$seen $name"
-        done
-    fi
-
-    # 2) Local images that use the live system default template
-    if docker_ready; then
-        docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null |             grep -v ':<none>$' | grep -v '^<none>' | sort -u | while IFS= read -r img; do
-            [ -n "$img" ] || continue
-            cli="$(sanitize_cli_name "$img")"
-            case " $seen " in
-                *" $cli "*) continue ;;
-            esac
-            # skip if any seed manifest already owns this image
-            skip=false
-            if [ -d "$SEED_ROOT" ]; then
-                for dir in "$SEED_ROOT"/*; do
-                    [ -f "$dir/app.json" ] || continue
-                    existing="$(json_get "$dir/app.json" image 2>/dev/null || true)"
-                    [ "$existing" = "$img" ] && skip=true && break
-                done
-            fi
-            $skip && continue
-            state="-"
-            if docker_ready; then
-                state="$(container_state "$cli")"
-            fi
-            printf "%-16s %-14s %-10s %-10s %s\n" "$cli" "$cli" "$state" "default" "auto"
+            printf "%-16s %-14s %-10s %-10s %s\n" "$name" "$container" "$state" "bundle" "$ver"
         done
     fi
 }
@@ -132,7 +110,7 @@ cmd_status() {
         cmd_list
         return
     fi
-    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no manifest and no matching local image)"; return 1; }
+    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no valid Bundle found under $SEED_ROOT)"; return 1; }
     json="$dir/app.json"
     name="$(json_get "$json" name)"
     image="$(json_get "$json" image)"
@@ -147,10 +125,7 @@ cmd_status() {
     echo "image:      $image"
     echo "container:  $container"
     echo "autostart:  $autostart"
-    case "$dir" in
-        /tmp/ravios-virt-*) echo "source:     default-template (/etc/ravios/app-template.json)" ;;
-        *)                  echo "source:     manifest ($dir)" ;;
-    esac
+    echo "source:     bundle ($dir)"
 
     display="$(json_resource_bool "$json" display 2>/dev/null || echo false)"
     gpu="$(json_resource_bool "$json" gpu 2>/dev/null || echo false)"
@@ -384,17 +359,17 @@ cmd_start() {
     # Host baseline: video/render/audio must exist before any provider runs
     ensure_ravios_host_groups 2>/dev/null || true
 
-    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no manifest and no matching local image)"; return 1; }
+    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no valid Bundle found under $SEED_ROOT)"; return 1; }
 
-    # First successful resolution of a local image: expose /usr/bin/<cli>
-    # so the next time the user can type the short name directly.
+    # First successful resolution: expose /usr/bin/<cli>
     _cli="$(json_get "$dir/app.json" cli_name 2>/dev/null || true)"
     [ -n "$_cli" ] || _cli="$app"
     if [ -n "$_cli" ] && [ ! -e "/usr/bin/$_cli" ]; then
         install_cli_trampoline "/usr/bin/$_cli"
     fi
     json="$dir/app.json"
-    image_tar="$dir/image.tar"
+    # Bundle image archive lives under image/*.tar (Phase 5); legacy image.tar supported
+    image_tar="$(find_bundle_image_archive "$dir" 2>/dev/null || true)"
 
     if ! docker_ready; then
         err "Docker is not ready"
@@ -410,10 +385,15 @@ cmd_start() {
     temp_mode="${RAVIOS_TEMP:-0}"
 
     # ---- Dependency ordering (depth-limited; skipped for --temp) ----
+    # Dependencies must resolve to valid Bundles (Phase 6).
     _dep_depth=${RAVIOS_APP_DEP_DEPTH:-0}
     if [ "$temp_mode" != "1" ] && [ "$_dep_depth" -lt 5 ]; then
         for dep in $(json_get_array "$json" depends_on 2>/dev/null || true); do
             [ -n "$dep" ] || continue
+            if ! resolve_app_dir "$dep" >/dev/null 2>&1; then
+                err "dependency '$dep' has no valid Bundle under $SEED_ROOT"
+                return 1
+            fi
             log "ensuring dependency '$dep' is started first ..."
             if ! env RAVIOS_APP_DEP_DEPTH=$((_dep_depth + 1)) \
                     /usr/bin/ravi start "$dep"; then
@@ -426,7 +406,7 @@ cmd_start() {
     # Re-resolve after dependencies
     dir="$(resolve_app_dir "$app")" || { err "unknown app after deps: $app"; return 1; }
     json="$dir/app.json"
-    image_tar="$dir/image.tar"
+    image_tar="$(find_bundle_image_archive "$dir" 2>/dev/null || true)"
     name="$(json_get "$json" name)"
     image="$(json_get "$json" image)"
     container="$(json_get "$json" container)"
@@ -435,9 +415,9 @@ cmd_start() {
     want_interactive="$(json_get "$json" interactive 2>/dev/null || echo false)"
     temp_mode="${RAVIOS_TEMP:-0}"
 
-    # ---- Image ensure (local → seed tar → registry → mirror) ----
+    # ---- Image ensure (local → Bundle archive → registry → mirror) ----
     if ! ensure_image_available "$image" "$image_tar"; then
-        err "image $image is not available locally, via seed tar, registry, or mirror"
+        err "image $image is not available locally, via Bundle archive, registry, or mirror"
         return 1
     fi
 
@@ -458,30 +438,58 @@ cmd_start() {
     fi
 
     log "starting app=$name container=$container image=$image"
+
+    # ---- Configuration resolution (resources.config_files) ----
+    # Must run before deciding whether an existing container can be reused:
+    # a version bump produces CONFIG_CHANGED and forces recreation so new
+    # mounts are applied. Managed data under configs/ is preserved.
+    CONFIG_OUT=""
+    CONFIG_CHANGED=false
+    if [ "$temp_mode" != "1" ] && type resolve_config_files >/dev/null 2>&1; then
+        CONFIG_OUT="$(resolve_config_files "$dir" "$name" "$json" 2>/tmp/ravios-cfg-err.$$)" || {
+            cat /tmp/ravios-cfg-err.$$ >&2 2>/dev/null || true
+            rm -f /tmp/ravios-cfg-err.$$
+            err "configuration resolution failed for $name"
+            return 1
+        }
+        rm -f /tmp/ravios-cfg-err.$$
+        echo "$CONFIG_OUT" | grep -q '^CONFIG_CHANGED:' && CONFIG_CHANGED=true
+    fi
+
     if [ "$temp_mode" != "1" ]; then
         state="$(container_state "$container")"
         if [ "$state" = "running" ]; then
-            # Browser only: open URL in the existing instance (chromium google.com).
-            # Non-browser apps: extra args require a new run — just report running.
-            _url="$(browser_url_from_extra_args "$json")"
-            if [ -n "$_url" ]; then
-                log "opening in existing $container: $_url"
-                if docker exec "$container" chromium --user-data-dir=/data --ozone-platform=wayland --new-window "$_url"                         >/dev/null 2>&1; then
+            if [ "$CONFIG_CHANGED" = "true" ]; then
+                log "configuration changed — recreating running container $container"
+                docker stop "$container" 2>/dev/null || true
+                docker rm -f "$container" 2>/dev/null || true
+            else
+                # Browser only: open URL in the existing instance (chromium google.com).
+                _url="$(browser_url_from_extra_args "$json")"
+                if [ -n "$_url" ]; then
+                    log "opening in existing $container: $_url"
+                    if docker exec "$container" chromium --user-data-dir=/data --ozone-platform=wayland --new-window "$_url" \
+                            >/dev/null 2>&1; then
+                        return 0
+                    fi
+                    warn "could not open URL in existing container via chromium; instance left running"
                     return 0
                 fi
-                warn "could not open URL in existing container via chromium; instance left running"
+                log "$container already running"
                 return 0
             fi
-            log "$container already running"
-            return 0
         fi
         if [ "$state" = "stopped" ]; then
-            if docker start "$container" 2>/dev/null; then
+            if [ "$CONFIG_CHANGED" = "true" ]; then
+                log "configuration changed — recreating stopped container $container"
+                docker rm -f "$container" 2>/dev/null || true
+            elif docker start "$container" 2>/dev/null; then
                 log "started existing container $container"
                 maybe_open_browser "$json" || true
                 return 0
+            else
+                docker rm -f "$container" 2>/dev/null || true
             fi
-            docker rm -f "$container" 2>/dev/null || true
         fi
     fi
 
@@ -499,6 +507,15 @@ cmd_start() {
         return 1
     }
     rm -f /tmp/ravios-prov-err.$$
+
+    # Merge configuration volume mounts into provider output
+    if [ -n "$CONFIG_OUT" ]; then
+        _cfg_vols="$(echo "$CONFIG_OUT" | grep '^VOLUME:' || true)"
+        if [ -n "$_cfg_vols" ]; then
+            PROVIDER_OUT="${PROVIDER_OUT}
+${_cfg_vols}"
+        fi
+    fi
 
     # ---- Build docker run argument list ----
     argfile="/tmp/ravios-app-args.$$"
@@ -800,7 +817,7 @@ cmd_start() {
 cmd_stop() {
     app="${1:-}"
     [ -n "$app" ] || { usage; return 1; }
-    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no manifest and no matching local image)"; return 1; }
+    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no valid Bundle found under $SEED_ROOT)"; return 1; }
     container="$(json_get "$dir/app.json" container)"
     [ -n "$container" ] || { err "no container in manifest"; return 1; }
 
@@ -819,7 +836,7 @@ cmd_stop() {
 cmd_remove() {
     app="${1:-}"
     [ -n "$app" ] || { usage; return 1; }
-    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no manifest and no matching local image)"; return 1; }
+    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no valid Bundle found under $SEED_ROOT)"; return 1; }
     container="$(json_get "$dir/app.json" container)"
     [ -n "$container" ] || { err "no container in manifest"; return 1; }
 
@@ -834,7 +851,7 @@ cmd_remove() {
 cmd_logs() {
     app="${1:-}"
     [ -n "$app" ] || { usage; return 1; }
-    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no manifest and no matching local image)"; return 1; }
+    dir="$(resolve_app_dir "$app")" || { err "unknown app: $app (no valid Bundle found under $SEED_ROOT)"; return 1; }
     container="$(json_get "$dir/app.json" container)"
     [ -n "$container" ] || { err "no container in manifest"; return 1; }
     if ! docker container inspect "$container" >/dev/null 2>&1; then
@@ -845,19 +862,61 @@ cmd_logs() {
 }
 
 # ---------------------------------------------------------------------------
-# import – materialise a private, customisable copy of the system template
+# import – create a complete, validated application Bundle from a Docker image
 # ---------------------------------------------------------------------------
-# Images without an imported manifest use /etc/ravios/app-template.json live.
-# import copies that template under SEED_ROOT so the app can diverge.
+# Workflow (Phase 5 / Application-Manager-Config.md §8):
+#
+#   Resolve image → ensure available → export archive into image/ →
+#   create app.json → (optional config/) → validate Bundle → register CLI
+#
+# Existing Bundles and their managed configs/ are never destroyed by default.
+# Use --update to refresh the image reference and re-export the archive.
 
+# Write a starter app.json from the system template into dest_dir.
 write_template_manifest() {
-    # Thin wrapper around render_default_manifest (app-runtime.sh)
-    dest_dir="$1"
-    cli="$2"
-    image_ref="$3"
-    mkdir -p "$dest_dir"
-    src="$(render_default_manifest "$cli" "$image_ref")"
-    cp "$src" "$dest_dir/app.json"
+    # Prefixed names: do not clobber caller `cli` / `image_ref` (POSIX sh).
+    _wtm_dest="$1"
+    _wtm_cli="$2"
+    _wtm_image="$3"
+    mkdir -p "$_wtm_dest"
+    _wtm_src="$(render_default_manifest "$_wtm_cli" "$_wtm_image")"
+    cp "$_wtm_src" "$_wtm_dest/app.json"
+    rm -f "$_wtm_src"
+}
+
+# Export a Docker image into the Bundle's image/ directory.
+# Archive name: <sanitized-image-ref>.tar  (colons/slashes → dashes)
+# The archive is retained after load (SSOT requirement).
+bundle_export_image() {
+    _bei_dir="$1"
+    _bei_image="$2"
+    _bei_cli="$3"
+
+    mkdir -p "$_bei_dir/image" || {
+        err "cannot create image/ directory in Bundle"
+        return 1
+    }
+
+    # Safe archive filename
+    _bei_safe="$(echo "$_bei_image" | sed -e 's|/|-|g' -e 's|:|-|g' -e 's|[^A-Za-z0-9._-]|-|g')"
+    [ -n "$_bei_safe" ] || _bei_safe="$_bei_cli"
+    _bei_tar="$_bei_dir/image/${_bei_safe}.tar"
+
+    log "exporting image archive → $_bei_tar"
+    if ! docker save -o "$_bei_tar" "$_bei_image"; then
+        err "docker save failed for $_bei_image"
+        rm -f "$_bei_tar"
+        return 1
+    fi
+    if [ ! -s "$_bei_tar" ]; then
+        err "exported image archive is empty"
+        rm -f "$_bei_tar"
+        return 1
+    fi
+    # Restrict permissions (image may contain secrets)
+    chmod 600 "$_bei_tar" 2>/dev/null || true
+    printf '%s\n' "$_bei_tar"
+    return 0
 }
 
 cmd_import() {
@@ -866,17 +925,15 @@ cmd_import() {
         return 1
     fi
 
-    # ---- --scan mode ----
+    # ---- --scan mode: list images that do not yet have a Bundle ----
     if [ "${1:-}" = "--scan" ]; then
         shift
         auto_yes=false
         [ "${1:-}" = "--yes" ] && auto_yes=true
 
-        echo "Local Docker images without a RaviOS manifest:"
-        echo "(default network for new imports: $RAVIOS_DEFAULT_NETWORK)"
+        echo "Local Docker images without a RaviOS Bundle:"
         echo
 
-        # List repo:tag (skip <none>)
         docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | \
             grep -v ':<none>$' | grep -v '^<none>' | sort -u | while IFS= read -r img; do
             [ -n "$img" ] || continue
@@ -884,7 +941,6 @@ cmd_import() {
             if find_app_dir "$cli" >/dev/null 2>&1; then
                 continue
             fi
-            # Also skip if any existing manifest already points at this image
             already=false
             for dir in "$SEED_ROOT"/*; do
                 [ -f "$dir/app.json" ] || continue
@@ -938,47 +994,112 @@ cmd_import() {
     [ -n "$cli" ] || cli="$(sanitize_cli_name "$image_ref")"
     [ -n "$cli" ] || { err "could not derive a cli_name from $image_ref"; return 1; }
 
-    # Ensure image exists locally (seed tar N/A here → registry → mirror)
+    # 1. Ensure the Docker image is available locally
     if ! ensure_image_available "$image_ref" ""; then
         err "failed to obtain image $image_ref (local/registry/mirror)"
         return 1
     fi
 
     dest="$SEED_ROOT/$cli"
+
+    # 2. Handle existing Bundle
     if [ -f "$dest/app.json" ]; then
         existing_img="$(json_get "$dest/app.json" image 2>/dev/null || true)"
         if [ "$do_update" = true ]; then
+            # Update image field, re-export archive, keep configs/ and scripts/
             tmp="$(mktemp)"
-            sed "s|\"image\"[[:space:]]*:[[:space:]]*\"[^\"]*\"|\"image\": \"$image_ref\"|"                 "$dest/app.json" > "$tmp" && mv "$tmp" "$dest/app.json"
-            log "updated image for '$cli': $existing_img -> $image_ref"
+            sed "s|\"image\"[[:space:]]*:[[:space:]]*\"[^\"]*\"|\"image\": \"$image_ref\"|" \
+                "$dest/app.json" > "$tmp" && mv "$tmp" "$dest/app.json"
+            if ! bundle_export_image "$dest" "$image_ref" "$cli" >/dev/null; then
+                err "image field updated but archive export failed"
+                return 1
+            fi
+            # Validate after update
+            if [ -x "${BUNDLE_VALIDATOR:-/usr/libexec/ravios/bundle-validator.sh}" ]; then
+                if ! "${BUNDLE_VALIDATOR:-/usr/libexec/ravios/bundle-validator.sh}" bundle "$dest"; then
+                    err "updated Bundle failed validation"
+                    return 1
+                fi
+            fi
+            log "updated Bundle '$cli': $existing_img -> $image_ref"
+            ensure_cli_links
             echo "cli_name: $cli"
-            echo "manifest: $dest/app.json"
+            echo "bundle:   $dest"
             echo "image:    $image_ref"
             return 0
         fi
         if [ "$existing_img" = "$image_ref" ]; then
-            log "manifest already exists for $cli ($image_ref)"
+            log "Bundle already exists for $cli ($image_ref)"
             ensure_cli_links
             echo "cli_name: $cli"
-            echo "manifest: $dest/app.json"
+            echo "bundle:   $dest"
             return 0
         fi
         err "cli_name '$cli' is already used by image $existing_img"
         err "choose another name: ravi import $image_ref --name <other>"
-        err "or update image only: ravi import $image_ref --name $cli --update"
+        err "or update image:     ravi import $image_ref --name $cli --update"
         return 1
     fi
 
-    # Ensure default shared network exists
+    # 3. Build Bundle in a staging directory (atomic-ish registration)
+    staging="${dest}.staging.$$"
+    rm -rf "$staging"
+    mkdir -p "$staging" || {
+        err "cannot create staging directory"
+        return 1
+    }
+
+    # 3a. app.json from template
+    write_template_manifest "$staging" "$cli" "$image_ref" || {
+        rm -rf "$staging"
+        return 1
+    }
+
+    # 3b. Export image archive into image/
+    if ! bundle_export_image "$staging" "$image_ref" "$cli" >/dev/null; then
+        rm -rf "$staging"
+        return 1
+    fi
+
+    # 3c. Placeholder directories required by the Bundle contract
+    mkdir -p "$staging/config" "$staging/configs" "$staging/scripts" "$staging/assets"
+
+    # 3d. Validate before registration
+    if [ -x "${BUNDLE_VALIDATOR:-/usr/libexec/ravios/bundle-validator.sh}" ]; then
+        if ! "${BUNDLE_VALIDATOR:-/usr/libexec/ravios/bundle-validator.sh}" bundle "$staging"; then
+            err "new Bundle failed validation – not registered"
+            rm -rf "$staging"
+            return 1
+        fi
+    fi
+
+    # 3e. Atomic move into place
+    if [ -d "$dest" ]; then
+        # Extremely unlikely race; refuse to overwrite
+        err "destination Bundle directory appeared during import: $dest"
+        rm -rf "$staging"
+        return 1
+    fi
+    if ! mv "$staging" "$dest"; then
+        err "failed to register Bundle at $dest"
+        rm -rf "$staging"
+        return 1
+    fi
+
+    # 4. Ensure default shared network exists
     provider_network_ensure "$RAVIOS_DEFAULT_NETWORK" "shared" "$cli" >/dev/null 2>&1 || \
         docker network create "$RAVIOS_DEFAULT_NETWORK" >/dev/null 2>&1 || true
 
-    write_template_manifest "$dest" "$cli" "$image_ref"
+    # 5. Register CLI alias (must not clobber $cli — ensure_cli_links is fixed)
+    _saved_cli="$cli"
     ensure_cli_links
+    cli="$_saved_cli"
 
-    log "imported $image_ref as '$cli'"
+    log "imported complete Bundle for $image_ref as '$cli'"
     echo "cli_name:  $cli"
+    echo "bundle:    $dest"
     echo "manifest:  $dest/app.json"
+    echo "image:     $dest/image/"
     echo "network:   $RAVIOS_DEFAULT_NETWORK (shared default)"
     echo "volume:    ravios-data-$cli -> /data (persistent; use --temp to skip)"
     echo "start with: $cli   or   ravi start $cli"
@@ -987,99 +1108,45 @@ cmd_import() {
 
 
 # ---------------------------------------------------------------------------
-# refresh – after docker pull: materialise missing manifests + CLI symlinks
+# refresh – discover existing Bundles, validate, refresh CLI links
 # ---------------------------------------------------------------------------
-# Walks local images. For each image without a materialised app.json under
-# SEED_ROOT, writes one from /etc/ravios/app-template.json and creates
-# /usr/bin/<cli_name> → ravios-app so the user can type the short name.
+# Phase 4: refresh NEVER creates manifests from raw Docker images.
+# Only validated Bundles under SEED_ROOT are registered.
 cmd_refresh() {
-    if ! docker_ready; then
-        err "Docker is not ready"
-        return 1
-    fi
-
-    force=false
-    [ "${1:-}" = "--force" ] && force=true
-
-    mkdir -p "$SEED_ROOT"
-    created=0
-    skipped=0
-    updated=0
-    linked=0
-
-    echo "Refreshing RaviOS apps from local Docker images..."
-    echo "template: $RAVIOS_APP_TEMPLATE"
-    echo "seed:     $SEED_ROOT"
+    echo "Refreshing RaviOS application Bundles..."
+    echo "seed: $SEED_ROOT"
     echo
 
-    # Collect images without using a pipeline subshell for counters
-    _list="/tmp/ravios-refresh-images.$$"
-    docker images --format '{{.Repository}}:{{.Tag}}' 2>/dev/null | \
-        grep -v ':<none>$' | grep -v '^<none>' | sort -u > "$_list" || true
+    valid=0
+    invalid=0
 
-    while IFS= read -r img; do
-        [ -n "$img" ] || continue
-        cli="$(sanitize_cli_name "$img")"
-        [ -n "$cli" ] || continue
-
-        dest="$SEED_ROOT/$cli"
-        has_manifest=false
-        if [ -f "$dest/app.json" ]; then
-            has_manifest=true
-        else
-            # Another directory may already claim this image
-            for dir in "$SEED_ROOT"/*; do
-                [ -f "$dir/app.json" ] || continue
-                existing="$(json_get "$dir/app.json" image 2>/dev/null || true)"
-                if [ "$existing" = "$img" ]; then
-                    has_manifest=true
-                    dest="$dir"
-                    cli="$(json_get "$dir/app.json" cli_name 2>/dev/null || true)"
-                    [ -n "$cli" ] || cli="$(basename "$dir")"
-                    break
+    if [ -d "$SEED_ROOT" ]; then
+        for dir in "$SEED_ROOT"/*; do
+            [ -d "$dir" ] || continue
+            [ -f "$dir/app.json" ] || continue
+            name="$(basename "$dir")"
+            if [ -x "${BUNDLE_VALIDATOR:-/usr/libexec/ravios/bundle-validator.sh}" ]; then
+                if "${BUNDLE_VALIDATOR:-/usr/libexec/ravios/bundle-validator.sh}" \
+                        bundle "$dir" >/dev/null 2>&1; then
+                    printf "  [OK]   %s\n" "$name"
+                    valid=$((valid + 1))
+                else
+                    printf "  [FAIL] %s (invalid Bundle – skipped)\n" "$name"
+                    invalid=$((invalid + 1))
                 fi
-            done
-        fi
-
-        if [ "$has_manifest" = true ]; then
-            ver="$(json_get "$dest/app.json" version 2>/dev/null || true)"
-            if [ "$force" = true ] && [ "$ver" = "auto" ]; then
-                write_template_manifest "$dest" "$cli" "$img"
-                printf "  ~ updated   %-36s  cli=%s (auto)\n" "$img" "$cli"
-                updated=$((updated + 1))
             else
-                skipped=$((skipped + 1))
+                printf "  [OK]   %s (validator not present)\n" "$name"
+                valid=$((valid + 1))
             fi
-        else
-            write_template_manifest "$dest" "$cli" "$img"
-            printf "  + manifest  %-36s  cli=%s\n" "$img" "$cli"
-            created=$((created + 1))
-        fi
+        done
+    fi
 
-        # CLI symlink
-        link="$CLI_LINK_DIR/$cli"
-        if [ -L "$link" ] || [ -e "$link" ]; then
-            :
-        else
-            install_cli_trampoline "$link"; linked=$((linked + 1))
-        fi
-        # Ensure link points at ravios-app when we own it / missing
-        if [ ! -e "$link" ]; then
-            install_cli_trampoline "$link"; linked=$((linked + 1))
-        fi
-    done < "$_list"
-    rm -f "$_list"
-
-    # Also refresh links for all seeded apps (including pre-existing)
     ensure_cli_links 2>/dev/null || true
 
     echo
-    echo "Done: ${created} new, ${updated:-0} updated, ${skipped} skipped; CLI links refreshed."
-    echo "Example:  python-alpine"
-    echo "          python-alpine --temp"
-    echo "          ravi start python-alpine"
-    echo "Edit:     $SEED_ROOT/<cli_name>/app.json"
-    # Note: interactive ZSH sessions pick up new links via command_not_found_handler + rehash
+    echo "Done: $valid valid Bundle(s), $invalid invalid."
+    echo "CLI links refreshed for valid Bundles only."
+    echo "To create a new Bundle from a Docker image use:  ravi import <image>"
 }
 
 # ---------------------------------------------------------------------------

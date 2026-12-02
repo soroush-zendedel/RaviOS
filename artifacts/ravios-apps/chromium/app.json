@@ -22,11 +22,14 @@
         "name": "ravios-data-chromium",
         "target": "/data",
         "persistent": true
-      },
+      }
+    ],
+    "config_files": [
       {
-        "name": "ravios-chromium-download-policy",
-        "source": "/etc/chromium/policies/managed/90-ravios-downloads.json",
+        "name": "download-policy",
+        "source": "config/90-ravios-downloads.json",
         "target": "/etc/chromium/policies/managed/90-ravios-downloads.json",
+        "version": "1",
         "readonly": true
       }
     ]

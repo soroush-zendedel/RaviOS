@@ -108,9 +108,10 @@ sed "s/ROOT_PARTUUID/$ROOT_PARTUUID/g" \
 # ----------------------------------------------------------------------
 # Prepare Docker Data seed tree on the normal filesystem (no loop mount).
 # mke2fs -d will copy this tree into docker-data.ext4 during genimage.
-# Layout on the partition root:
+# Layout on the partition root (Bundle SSOT):
 #   /ravios-apps/<app>/app.json
-#   /ravios-apps/<app>/image.tar
+#   /ravios-apps/<app>/image/*.tar
+# Legacy root-level image.tar is migrated into image/ during seed.
 # ----------------------------------------------------------------------
 prepare_docker_data_seed() {
     # IMPORTANT: only the seed path is written to stdout (captured by caller).
@@ -150,29 +151,37 @@ prepare_docker_data_seed() {
         dest="$SEED_APPS/$base"
         mkdir -p "$dest"
         cp -a "$app_dir/." "$dest/"
+        mkdir -p "$dest/image"
 
-        # Normalize alternate tar names to image.tar
-        if [ ! -s "$dest/image.tar" ]; then
-            for alt in "$dest"/*.tar; do
-                [ -f "$alt" ] || continue
-                case "$(basename "$alt")" in
-                    image.tar) ;;
-                    *)
-                        echo "  normalizing $(basename "$alt") -> image.tar for $base" >&2
-                        mv -f "$alt" "$dest/image.tar"
-                        break
-                        ;;
-                esac
-            done
+        # Migrate legacy root-level image.tar into image/
+        if [ -s "$dest/image.tar" ] && [ ! -s "$dest/image/image.tar" ]; then
+            echo "  migrating legacy image.tar -> image/image.tar for $base" >&2
+            mv -f "$dest/image.tar" "$dest/image/image.tar"
         fi
+
+        # Normalize any loose *.tar sitting in the Bundle root into image/
+        for alt in "$dest"/*.tar; do
+            [ -f "$alt" ] || continue
+            case "$(basename "$alt")" in
+                image.tar) continue ;;
+            esac
+            echo "  normalizing $(basename "$alt") -> image/ for $base" >&2
+            mv -f "$alt" "$dest/image/$(basename "$alt")"
+        done
 
         # Drop prepare stamp from the seeded image (build-host only)
         rm -f "$dest/.prepare-stamp"
 
-        if [ -s "$dest/image.tar" ]; then
-            echo "  prepared $base (image.tar present)" >&2
+        found=0
+        for f in "$dest/image"/*.tar "$dest/image"/*.tar.gz "$dest/image"/*.tgz; do
+            [ -f "$f" ] && [ -s "$f" ] || continue
+            found=1
+            break
+        done
+        if [ "$found" -eq 1 ]; then
+            echo "  prepared $base (image archive under image/)" >&2
         else
-            echo "  prepared $base metadata only (WARNING: no image.tar)" >&2
+            echo "  prepared $base metadata only (WARNING: no image archive under image/)" >&2
         fi
     done
 

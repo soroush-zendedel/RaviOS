@@ -2,7 +2,7 @@
 # Called automatically by build.ps1. Safe to run manually.
 #
 # Output (new convention):
-#   artifacts/ravios-apps/webui/image.tar
+#   artifacts/ravios-apps/webui/image/image.tar
 #   artifacts/ravios-apps/webui/.prepare-stamp
 #   artifacts/ravios-apps/webui/app.json  (must already exist)
 #
@@ -31,7 +31,9 @@ $ErrorActionPreference = "Stop"
 $ProjectRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 $Dockerfile = Join-Path $ProjectRoot "docker\webui\Dockerfile"
 $DestDir = Join-Path $ProjectRoot "artifacts\ravios-apps\webui"
-$DestTar = Join-Path $DestDir "image.tar"
+$ImageDir = Join-Path $DestDir "image"
+New-Item -ItemType Directory -Force -Path $ImageDir | Out-Null
+$DestTar = Join-Path $ImageDir "image.tar"
 $StampPath = Join-Path $DestDir ".prepare-stamp"
 
 $BaseImageCandidates = @(
@@ -197,7 +199,7 @@ if ($needSave) {
     if ($LASTEXITCODE -ne 0) { throw "docker save failed" }
 
     $mb = [math]::Round((Get-Item -LiteralPath $DestTar).Length / 1MB, 1)
-    Write-Host "Done. Tar size: $mb MB (artifacts/ravios-apps/webui/image.tar)"
+    Write-Host "Done. Tar size: $mb MB (artifacts/ravios-apps/webui/image/image.tar)"
 
     $baseId = Get-ImageId $resolvedBase
     Write-Stamp -ImageId $imageId -BaseId "$baseId" -DockerfileHash $dockerfileHash -ResolvedBase $resolvedBase

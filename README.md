@@ -17,7 +17,7 @@ Default browser is defined in `/etc/ravios/browser` (currently `chromium`).
 
 ### 2. Image resolution order (all apps with a manifest)
 1. Already present in local Docker
-2. Offline seed: `<app-dir>/image.tar` → `docker load`
+2. Offline seed: `<app-dir>/image/*.tar` (legacy: `<app-dir>/image.tar`) → `docker load`
 3. Primary registry → `docker pull <image>`
 4. Registry mirror → `docker pull docker.arvancloud.ir/...` then retag
 
@@ -49,7 +49,7 @@ On Windows (PowerShell + Docker Desktop):
 .\scripts\make-image-tar.ps1 portainer/portainer-ce:lts artifacts\ravios-apps\portainer --mirror docker.arvancloud.ir
 ```
 
-Then copy the resulting `image.tar` into the Docker Data seed tree.
+Then copy the resulting archive into `artifacts/ravios-apps/<app>/image/`.
 
 ## Files
 ```
