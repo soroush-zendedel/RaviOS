@@ -162,6 +162,88 @@ copy_fat_safe() {
   fi
 }
 
+resolve_target_boot_slot() {
+  case "$SLOT" in
+    a|both) echo "a" ;;
+    b) echo "b" ;;
+  esac
+}
+
+get_slot_partuuid() {
+  local target_slot="$1"
+  if [[ "$target_slot" == "b" ]]; then
+    echo "$ROOTFS_B_PARTUUID"
+  else
+    echo "$ROOTFS_A_PARTUUID"
+  fi
+}
+
+get_slot_dev() {
+  local target_slot="$1"
+  if [[ "$target_slot" == "b" ]]; then
+    echo "${ROOTB_DEV:-}"
+  else
+    echo "${ROOTA_DEV:-}"
+  fi
+}
+
+get_slot_fsuuid() {
+  local target_slot="$1"
+  local dev="$2"
+  local fsuuid=""
+  if [[ "$target_slot" == "b" ]]; then
+    fsuuid="${ROOTFS_B_FSUUID:-}"
+  else
+    fsuuid="${ROOTFS_A_FSUUID:-}"
+  fi
+  if [[ -z "$fsuuid" && -n "$dev" ]]; then
+    fsuuid="$(blkid -s UUID -o value "$dev" 2>/dev/null || lsblk -no UUID "$dev" 2>/dev/null | head -n1 || true)"
+  fi
+  echo "$fsuuid"
+}
+
+sync_grub_target_slot() {
+  local grub_cfg="$1"
+  local target_slot
+  local target_partuuid
+  local target_dev
+  local target_fsuuid
+
+  [[ -f "$grub_cfg" ]] || {
+    info "  No EFI/BOOT/grub.cfg found; skipping automatic GRUB UUID sync."
+    return 0
+  }
+
+  target_slot="$(resolve_target_boot_slot)"
+  target_partuuid="$(get_slot_partuuid "$target_slot")"
+  target_dev="$(get_slot_dev "$target_slot")"
+  target_fsuuid="$(get_slot_fsuuid "$target_slot" "$target_dev")"
+
+  [[ -n "$target_partuuid" ]] || die "missing target PARTUUID for slot ${target_slot}"
+
+  if (( DRY_RUN == 1 )); then
+    info "  - sync $grub_cfg -> slot=${target_slot} PARTUUID=${target_partuuid} FSUUID=${target_fsuuid:-<none>}"
+    return 0
+  fi
+
+  sudo cp --no-preserve=ownership,mode,timestamps "$grub_cfg" "${grub_cfg}.bak.$(date +%Y%m%d-%H%M%S)"
+  sudo python3 - "$grub_cfg" "$target_partuuid" "$target_fsuuid" <<'PY'
+import re, sys
+
+path, partuuid, fsuuid = sys.argv[1:4]
+with open(path, "r", encoding="utf-8", errors="replace") as f:
+    text = f.read()
+
+text = re.sub(r"PARTUUID=[0-9a-fA-F-]+", f"PARTUUID={partuuid}", text)
+if fsuuid:
+    text = re.sub(r"(--fs-uuid\s+)(?:\$\([^)]+\)|[^\s]+)", rf"\g<1>{fsuuid}", text)
+
+with open(path, "w", encoding="utf-8") as f:
+    f.write(text)
+PY
+  info "  Synced GRUB config for slot '${target_slot}' (PARTUUID=${target_partuuid}${target_fsuuid:+, FSUUID=${target_fsuuid}})."
+}
+
 info "=== Phase 4b payload install ==="
 info "  install_id: $INSTALL_ID"
 info "  identity:   $IDENTITY"
@@ -220,6 +302,7 @@ check_slot_size "$ROOTB_DEV" rootfs-b
 if [[ "$DRY_RUN" -eq 1 ]]; then
   info "DRY-RUN: would write:"
   info "  - copy $EFI_SRC -> $EFI_DEV (FAT-safe copy without POSIX ownership/mode preserve, preserve /ravios/identity.json)"
+  sync_grub_target_slot "$EFI_SRC/EFI/BOOT/grub.cfg"
   case "$SLOT" in
     a) info "  - dd $ROOTFS_FILE -> $ROOTA_DEV" ;;
     b) info "  - dd $ROOTFS_FILE -> $ROOTB_DEV" ;;
@@ -298,6 +381,21 @@ case "$SLOT" in
     write_rootfs "$ROOTB_DEV" rootfs-b
     ;;
 esac
+
+# --- Sync GRUB config on EFI partition to match target slot UUIDs ---
+info "Syncing GRUB configuration on $EFI_DEV ..."
+EFI_MNT="$(mktemp -d)"
+EFI_FSTYPE="$(lsblk -no FSTYPE "$EFI_DEV" 2>/dev/null | head -n1 || true)"
+if [[ "$EFI_FSTYPE" == "vfat" || "$EFI_FSTYPE" == "fat" || "$EFI_FSTYPE" == "msdos" ]]; then
+  sudo mount -t vfat -o uid="$(id -u)",gid="$(id -g)",fmask=0022,dmask=0022 "$EFI_DEV" "$EFI_MNT"
+else
+  sudo mount "$EFI_DEV" "$EFI_MNT"
+fi
+sync_grub_target_slot "$EFI_MNT/EFI/BOOT/grub.cfg"
+sync
+sudo umount "$EFI_MNT"
+rmdir "$EFI_MNT"
+EFI_MNT=""
 
 # --- Optional docker-data seed ---
 SEED="$PAYLOAD/docker-data-seed"
