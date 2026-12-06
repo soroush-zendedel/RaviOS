@@ -1,0 +1,39 @@
+{
+  "contract_version": 1,
+  "product": "RaviOS",
+  "os_version": "2026.08.2-ravi.1",
+  "build_id": "20261206-EXAMPLE",
+  "architecture": "x86_64",
+  "min_installer_version": "0.1.0",
+  "artifacts": {
+    "efi": {
+      "path": "efi",
+      "type": "directory",
+      "sha256": null
+    },
+    "rootfs": {
+      "path": "rootfs.ext4",
+      "type": "ext4-image",
+      "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+      "size_bytes": 0
+    },
+    "docker_data_seed": {
+      "path": "docker-data-seed",
+      "type": "directory",
+      "sha256": null,
+      "required": false
+    }
+  },
+  "partition_roles": [
+    "efi",
+    "rootfs-a",
+    "rootfs-b",
+    "persistent-state",
+    "docker-data"
+  ],
+  "notes": {
+    "rootfs_slots": "Installer writes this single rootfs image into slot A and/or B.",
+    "uuid_policy": "All UUIDs/PARTUUIDs are generated at install time.",
+    "disk_img": "Optional whole-disk disk.img is not part of this contract."
+  }
+}
