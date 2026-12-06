@@ -1,0 +1,275 @@
+#!/usr/bin/env bash
+# RaviOS Phase 4b — install Phase 2 payload into already-created RaviOS partitions.
+#
+# Safety:
+#   - Operates only on partitions listed in the identity JSON (PARTUUID + PARTLABEL checks).
+#   - Requires --confirm-token YES-WRITE-PAYLOAD for real writes.
+#   - Does not touch Ubuntu ESP or any partition not in the identity record.
+#
+# Usage:
+#   ./scripts/install-ravios-payload.sh --identity artifacts/install-identity-<uuid>.json \
+#       --payload artifacts/install-payload-<id> --dry-run
+#   ./scripts/install-ravios-payload.sh --identity artifacts/install-identity-<uuid>.json \
+#       --payload artifacts/install-payload-<id> --confirm-token YES-WRITE-PAYLOAD
+#   ./scripts/install-ravios-payload.sh ... --slot both   # write rootfs to A and B (default: a)
+#
+set -Eeuo pipefail
+
+PROJECT_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
+cd "$PROJECT_ROOT"
+
+IDENTITY=""
+PAYLOAD=""
+DRY_RUN=0
+CONFIRM_TOKEN=""
+SLOT="a"   # a | b | both
+
+die() { echo "ERROR: $*" >&2; exit "${2:-1}"; }
+info() { echo "$*"; }
+need_cmd() { command -v "$1" >/dev/null 2>&1 || die "missing command: $1"; }
+
+usage() {
+  sed -n '1,18p' "$0" | tail -n +2
+  exit 2
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --identity) IDENTITY="${2:-}"; shift 2 ;;
+    --payload) PAYLOAD="${2:-}"; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --confirm-token) CONFIRM_TOKEN="${2:-}"; shift 2 ;;
+    --slot) SLOT="${2:-}"; shift 2 ;;
+    -h|--help) usage ;;
+    *) die "unknown option: $1" 2 ;;
+  esac
+done
+
+[[ -n "$IDENTITY" && -f "$IDENTITY" ]] || die "need --identity path to install-identity-*.json" 2
+[[ -n "$PAYLOAD" && -d "$PAYLOAD" ]] || die "need --payload path to install-payload directory" 2
+case "$SLOT" in
+  a|b|both) ;;
+  *) die "--slot must be a, b, or both" 2 ;;
+esac
+
+need_cmd python3
+need_cmd lsblk
+need_cmd blkid
+need_cmd dd
+need_cmd mount
+need_cmd umount
+
+# Optional pre-flight via Phase 2 validator if present
+if [[ -x "$PROJECT_ROOT/scripts/validate-install-payload.sh" ]]; then
+  info "Running Phase 2 payload validation..."
+  "$PROJECT_ROOT/scripts/validate-install-payload.sh" "$PAYLOAD" || die "payload failed validation" 4
+  info ""
+fi
+
+# Parse identity with python (portable)
+eval "$(python3 - "$IDENTITY" <<'PY'
+import json, sys, shlex
+path = sys.argv[1]
+with open(path, encoding="utf-8") as f:
+    idn = json.load(f)
+def q(s):
+    return shlex.quote(str(s) if s is not None else "")
+print(f"INSTALL_ID={q(idn.get('install_id',''))}")
+parts = idn.get("partitions") or {}
+for role in ("efi", "rootfs-a", "rootfs-b", "persistent-state", "docker-data"):
+    p = parts.get(role) or {}
+    key = role.upper().replace("-", "_")
+    print(f"{key}_DEVICE={q(p.get('device',''))}")
+    print(f"{key}_PARTLABEL={q(p.get('partlabel',''))}")
+    print(f"{key}_PARTUUID={q(p.get('partuuid',''))}")
+    print(f"{key}_FSUUID={q(p.get('fsuuid',''))}")
+    print(f"{key}_SIZE={q(p.get('size_bytes',0))}")
+PY
+)"
+
+[[ -n "$INSTALL_ID" ]] || die "identity missing install_id"
+ID8="$(echo "$INSTALL_ID" | tr -d '-' | cut -c1-8 | tr 'a-f' 'A-F')"
+
+# Resolve current block devices by PARTUUID (identity device paths may be stale after reboot)
+resolve_by_partuuid() {
+  local want="$1"
+  local path
+  path="$(lsblk -n -o PATH,PARTUUID 2>/dev/null | awk -v u="$want" '$2==u {print $1; exit}')"
+  if [[ -z "$path" || ! -b "$path" ]]; then
+    if [[ -b "/dev/disk/by-partuuid/$want" ]]; then
+      path="$(readlink -f "/dev/disk/by-partuuid/$want")"
+    fi
+  fi
+  [[ -n "$path" && -b "$path" ]] || return 1
+  echo "$path"
+}
+
+verify_role() {
+  local role="$1" expected_pu="$2" expected_pl="$3"
+  local dev actual_pu actual_pl
+  dev="$(resolve_by_partuuid "$expected_pu")" || die "cannot find block device for $role PARTUUID=$expected_pu"
+  actual_pu="$(lsblk -n -o PARTUUID "$dev" 2>/dev/null | head -n1)"
+  actual_pl="$(lsblk -n -o PARTLABEL "$dev" 2>/dev/null | head -n1)"
+  [[ "$actual_pu" == "$expected_pu" ]] || die "$role PARTUUID mismatch on $dev"
+  if [[ -n "$expected_pl" && -n "$actual_pl" ]]; then
+    [[ "$actual_pl" == "$expected_pl" ]] || die "$role PARTLABEL mismatch: got '$actual_pl' expected '$expected_pl'"
+  fi
+  # Fail closed: refuse if PARTLABEL does not look like RaviOS for this install
+  if [[ -n "$actual_pl" && "$actual_pl" != RAVIOS-${ID8}-* ]]; then
+    die "$role PARTLABEL '$actual_pl' does not match install prefix RAVIOS-${ID8}-*"
+  fi
+  echo "$dev"
+}
+
+info "=== Phase 4b payload install ==="
+info "  install_id: $INSTALL_ID"
+info "  identity:   $IDENTITY"
+info "  payload:    $PAYLOAD"
+info "  slot:       $SLOT"
+info ""
+
+EFI_DEV="$(verify_role efi "$EFI_PARTUUID" "$EFI_PARTLABEL")"
+ROOTA_DEV="$(verify_role rootfs-a "$ROOTFS_A_PARTUUID" "$ROOTFS_A_PARTLABEL")"
+ROOTB_DEV="$(verify_role rootfs-b "$ROOTFS_B_PARTUUID" "$ROOTFS_B_PARTLABEL")"
+STATE_DEV="$(verify_role persistent-state "$PERSISTENT_STATE_PARTUUID" "$PERSISTENT_STATE_PARTLABEL")"
+DOCKER_DEV="$(verify_role docker-data "$DOCKER_DATA_PARTUUID" "$DOCKER_DATA_PARTLABEL")"
+
+info "Resolved devices (identity-bound):"
+info "  efi:             $EFI_DEV"
+info "  rootfs-a:        $ROOTA_DEV"
+info "  rootfs-b:        $ROOTB_DEV"
+info "  persistent-state:$STATE_DEV"
+info "  docker-data:     $DOCKER_DEV"
+info ""
+
+# Manifest paths
+ROOTFS_REL="$(python3 -c "import json;print(json.load(open('$PAYLOAD/manifest.json'))['artifacts']['rootfs']['path'])" 2>/dev/null || echo "rootfs.ext4")"
+EFI_REL="$(python3 -c "import json;print(json.load(open('$PAYLOAD/manifest.json'))['artifacts']['efi']['path'])" 2>/dev/null || echo "efi")"
+ROOTFS_FILE="$PAYLOAD/$ROOTFS_REL"
+EFI_SRC="$PAYLOAD/$EFI_REL"
+
+[[ -f "$ROOTFS_FILE" ]] || die "rootfs image missing: $ROOTFS_FILE"
+[[ -e "$EFI_SRC" ]] || die "efi payload missing: $EFI_SRC"
+
+ROOTFS_BYTES="$(stat -c %s "$ROOTFS_FILE")"
+human_bytes() {
+  local b="$1"
+  if (( b >= 1073741824 )); then echo "$((b/1073741824)) GiB"
+  elif (( b >= 1048576 )); then echo "$((b/1048576)) MiB"
+  else echo "$b B"
+  fi
+}
+info "Payload:"
+info "  rootfs: $ROOTFS_FILE ($(human_bytes "$ROOTFS_BYTES"))"
+info "  efi:    $EFI_SRC"
+info ""
+
+# Size checks for rootfs slots
+check_slot_size() {
+  local dev="$1" role="$2"
+  local part_bytes
+  part_bytes="$(lsblk -bnd -o SIZE "$dev")"
+  if (( ROOTFS_BYTES > part_bytes )); then
+    die "rootfs image ($ROOTFS_BYTES bytes) larger than $role partition ($part_bytes bytes)"
+  fi
+}
+check_slot_size "$ROOTA_DEV" rootfs-a
+check_slot_size "$ROOTB_DEV" rootfs-b
+
+if [[ "$DRY_RUN" -eq 1 ]]; then
+  info "DRY-RUN: would write:"
+  info "  - copy $EFI_SRC → $EFI_DEV (mount + rsync/cp, preserve /ravios/identity.json)"
+  case "$SLOT" in
+    a) info "  - dd $ROOTFS_FILE → $ROOTA_DEV" ;;
+    b) info "  - dd $ROOTFS_FILE → $ROOTB_DEV" ;;
+    both) info "  - dd $ROOTFS_FILE → $ROOTA_DEV and $ROOTB_DEV" ;;
+  esac
+  info "  - optional docker-data-seed if present"
+  info "Nothing written."
+  exit 0
+fi
+
+if [[ "$CONFIRM_TOKEN" != "YES-WRITE-PAYLOAD" ]]; then
+  die "refusing to write. Re-run with --dry-run, or --confirm-token YES-WRITE-PAYLOAD after reviewing devices." 2
+fi
+
+# --- Write EFI payload ---
+info "Installing EFI payload onto $EFI_DEV ..."
+EFI_MNT="$(mktemp -d)"
+sudo mount "$EFI_DEV" "$EFI_MNT"
+# Keep identity if already present
+if [[ -f "$EFI_MNT/ravios/identity.json" ]]; then
+  info "  preserving existing /ravios/identity.json"
+else
+  sudo mkdir -p "$EFI_MNT/ravios"
+  sudo cp "$IDENTITY" "$EFI_MNT/ravios/identity.json"
+fi
+if [[ -d "$EFI_SRC" ]]; then
+  # Copy tree; do not wipe identity
+  sudo cp -a "$EFI_SRC"/. "$EFI_MNT"/
+  # Re-ensure identity not overwritten by empty tree files
+  if [[ ! -f "$EFI_MNT/ravios/identity.json" ]]; then
+    sudo mkdir -p "$EFI_MNT/ravios"
+    sudo cp "$IDENTITY" "$EFI_MNT/ravios/identity.json"
+  fi
+elif [[ -f "$EFI_SRC" ]]; then
+  info "  WARNING: efi is a single file ($EFI_SRC); copying into EFI root as-is"
+  sudo cp -a "$EFI_SRC" "$EFI_MNT/"
+else
+  sudo umount "$EFI_MNT"
+  rmdir "$EFI_MNT"
+  die "efi path is neither directory nor file: $EFI_SRC"
+fi
+sudo umount "$EFI_MNT"
+rmdir "$EFI_MNT"
+info "  EFI payload installed."
+
+# --- Write rootfs image(s) ---
+write_rootfs() {
+  local dev="$1" label="$2"
+  info "Writing rootfs image to $label ($dev) ..."
+  # Use oflag=direct when available; fall back otherwise
+  if sudo dd if="$ROOTFS_FILE" of="$dev" bs=4M status=progress conv=fsync oflag=direct 2>/dev/null; then
+    :
+  else
+    sudo dd if="$ROOTFS_FILE" of="$dev" bs=4M status=progress conv=fsync
+  fi
+  # Restore a friendly filesystem label if the image did not carry one we want
+  if command -v e2label >/dev/null 2>&1; then
+    case "$label" in
+      rootfs-a) sudo e2label "$dev" "RAVIOS-ROOTA" 2>/dev/null || true ;;
+      rootfs-b) sudo e2label "$dev" "RAVIOS-ROOTB" 2>/dev/null || true ;;
+    esac
+  fi
+  info "  $label write complete."
+}
+
+case "$SLOT" in
+  a) write_rootfs "$ROOTA_DEV" rootfs-a ;;
+  b) write_rootfs "$ROOTB_DEV" rootfs-b ;;
+  both)
+    write_rootfs "$ROOTA_DEV" rootfs-a
+    write_rootfs "$ROOTB_DEV" rootfs-b
+    ;;
+esac
+
+# --- Optional docker-data seed ---
+SEED="$PAYLOAD/docker-data-seed"
+if [[ -d "$SEED" ]] && [[ -n "$(ls -A "$SEED" 2>/dev/null || true)" ]]; then
+  info "Seeding docker-data from $SEED ..."
+  DMNT="$(mktemp -d)"
+  sudo mount "$DOCKER_DEV" "$DMNT"
+  sudo cp -a "$SEED"/. "$DMNT"/
+  sudo umount "$DMNT"
+  rmdir "$DMNT"
+  info "  docker-data seed applied."
+else
+  info "No docker-data-seed content; leaving docker-data filesystem empty (already formatted)."
+fi
+
+info ""
+info "=== Payload install verification ==="
+lsblk -o NAME,SIZE,FSTYPE,LABEL,PARTLABEL,PARTUUID "$EFI_DEV" "$ROOTA_DEV" "$ROOTB_DEV" "$STATE_DEV" "$DOCKER_DEV" 2>/dev/null || true
+info ""
+info "Phase 4b payload install completed successfully."
+info "Next (Phase 5): create independent UEFI boot entry with efibootmgr without touching Ubuntu EFI files."
