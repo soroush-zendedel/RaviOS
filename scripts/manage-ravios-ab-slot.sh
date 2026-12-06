@@ -29,6 +29,7 @@ SET_ACTIVE=""
 DO_CONFIRM_BOOT=0
 DO_ROLLBACK=0
 RECOVERY_CHECK=0
+INITIALIZE_STATE=0
 STATUS_ONLY=0
 DRY_RUN=0
 CONFIRM_TOKEN=""
@@ -69,6 +70,7 @@ while [[ $# -gt 0 ]]; do
     --confirm-boot) DO_CONFIRM_BOOT=1; shift ;;
     --rollback) DO_ROLLBACK=1; shift ;;
     --recovery-check) RECOVERY_CHECK=1; shift ;;
+    --initialize-state) INITIALIZE_STATE=1; shift ;;
     --status) STATUS_ONLY=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --confirm-token) CONFIRM_TOKEN="${2:-}"; shift 2 ;;
@@ -136,6 +138,12 @@ verify_part() {
   echo "$dev"
 }
 
+verify_ext4_slot() {
+  local role="$1" dev="$2" fs_type
+  fs_type="$(sudo blkid -o value -s TYPE "$dev" 2>/dev/null || true)"
+  [[ "$fs_type" == "ext4" ]] || die "fail-closed: $role must be ext4 (detected: ${fs_type:-unknown})"
+}
+
 find_existing_mount() {
   local dev_real="$1"
   lsblk -nr -o PATH,MOUNTPOINT 2>/dev/null | awk -v d="$dev_real" '$1==d && $2!="" {print $2; exit}'
@@ -145,8 +153,17 @@ ROOTA_DEV="$(verify_part rootfs-a "$ROOTFS_A_PARTUUID" "$ROOTFS_A_PARTLABEL")"
 ROOTB_DEV="$(verify_part rootfs-b "$ROOTFS_B_PARTUUID" "$ROOTFS_B_PARTLABEL")"
 STATE_DEV="$(verify_part persistent-state "$PERSISTENT_STATE_PARTUUID" "$PERSISTENT_STATE_PARTLABEL")"
 
+if [[ "$INITIALIZE_STATE" -eq 1 ]]; then
+  verify_ext4_slot rootfs-a "$ROOTA_DEV"
+  verify_ext4_slot rootfs-b "$ROOTB_DEV"
+fi
+
 ensure_state_mount() {
   local existing
+  local -a mount_opts=()
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    mount_opts=(-o ro)
+  fi
   existing="$(find_existing_mount "$STATE_DEV")"
   if [[ -n "$existing" ]]; then
     STATE_MNT="$existing"
@@ -154,9 +171,11 @@ ensure_state_mount() {
   else
     STATE_MNT="$(mktemp -d)"
     STATE_OWN_MOUNT=1
-    sudo mount -t ext4 "$STATE_DEV" "$STATE_MNT"
+    sudo mount "${mount_opts[@]}" -t ext4 "$STATE_DEV" "$STATE_MNT"
   fi
-  sudo mkdir -p "$STATE_MNT/ravios"
+  if [[ "$DRY_RUN" -eq 0 ]]; then
+    sudo mkdir -p "$STATE_MNT/ravios"
+  fi
 }
 
 read_or_init_ab_json() {
@@ -167,16 +186,18 @@ path, install_id = sys.argv[1], sys.argv[2]
 default = {
     "install_id": install_id,
     "active_slot": "a",
-    "previous_good_slot": "a",
+    "previous_good_slot": None,
     "pending_slot": None,
     "boot_attempts": 0,
     "max_boot_attempts": 3,
-    "boot_confirmed": True,
-    "slot_health": {"a": "healthy", "b": "unknown"}
+    "boot_confirmed": False,
+    "slot_health": {"a": "unconfirmed", "b": "unknown"}
 }
 if os.path.isfile(path):
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
+    if data.get("install_id") != install_id:
+        raise SystemExit("A/B state install_id does not match the selected identity")
     for k, v in default.items():
         data.setdefault(k, v)
 else:
@@ -210,9 +231,77 @@ fi
 ensure_state_mount
 AB_META_PATH="$STATE_MNT/ravios/ab-state.json"
 CURRENT_AB_JSON="$(read_or_init_ab_json "$AB_META_PATH")"
-info "Current A/B state:"
+if [[ -f "$AB_META_PATH" ]]; then
+  info "Persisted A/B state:"
+else
+  info "A/B state is NOT initialized; proposed defaults only (not persisted):"
+fi
 info "$CURRENT_AB_JSON"
 info ""
+
+if [[ "$INITIALIZE_STATE" -eq 1 ]]; then
+  if [[ -f "$AB_META_PATH" ]]; then
+    info "A/B state already exists; preserving it without modification."
+    exit 0
+  fi
+  if [[ "$DRY_RUN" -eq 1 ]]; then
+    info "DRY-RUN: would create initial A/B state at $AB_META_PATH without selecting or confirming a boot slot."
+    exit 0
+  fi
+  [[ "$CONFIRM_TOKEN" == "YES-INITIALIZE-AB-STATE" ]] || die "refusing to initialize A/B state; pass --confirm-token YES-INITIALIZE-AB-STATE" 2
+  sudo python3 - "$AB_META_PATH" "$INSTALL_ID" <<'PYINIT'
+import json, os, sys, tempfile
+path, install_id = sys.argv[1], sys.argv[2]
+parent = os.path.dirname(path)
+os.makedirs(parent, exist_ok=True)
+data = {
+    "install_id": install_id,
+    "active_slot": "a",
+    "previous_good_slot": None,
+    "pending_slot": None,
+    "boot_attempts": 0,
+    "max_boot_attempts": 3,
+    "boot_confirmed": False,
+    "slot_health": {"a": "unconfirmed", "b": "unknown"}
+}
+fd, tmp = tempfile.mkstemp(prefix=".ab-state.", suffix=".tmp", dir=parent)
+try:
+    os.fchmod(fd, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+        f.write("\n")
+        f.flush()
+        os.fsync(f.fileno())
+    # Hard-link publication is atomic and fails if the destination already exists.
+    # It therefore cannot overwrite state created concurrently by another process.
+    os.link(tmp, path)
+    os.unlink(tmp)
+    dir_fd = os.open(parent, os.O_RDONLY | getattr(os, "O_DIRECTORY", 0))
+    try:
+        os.fsync(dir_fd)
+    finally:
+        os.close(dir_fd)
+except FileExistsError:
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    raise SystemExit("A/B state appeared during initialization; existing file was preserved")
+except Exception:
+    try:
+        os.close(fd)
+    except OSError:
+        pass
+    try:
+        os.unlink(tmp)
+    except FileNotFoundError:
+        pass
+    raise
+PYINIT
+  sync
+  info "Initial A/B state created; slot A remains unconfirmed until a real successful boot is confirmed."
+  exit 0
+fi
 
 if [[ "$STATUS_ONLY" -eq 1 ]]; then
   exit 0
@@ -229,6 +318,12 @@ if [[ -n "$STAGE_SLOT" ]]; then
 
   TARGET_DEV="$ROOTA_DEV"
   [[ "$STAGE_SLOT" == "b" ]] && TARGET_DEV="$ROOTB_DEV"
+  ACTIVE_SLOT="$(python3 - "$CURRENT_AB_JSON" <<'PYACTIVE'
+import json,sys
+print(json.loads(sys.argv[1]).get("active_slot", ""))
+PYACTIVE
+)"
+  [[ "$STAGE_SLOT" != "$ACTIVE_SLOT" ]] || die "refusing to stage the active slot '$ACTIVE_SLOT'; stage only the inactive slot" 2
 
   if [[ "$DRY_RUN" -eq 1 ]]; then
     info "DRY-RUN: would stage $ROOTFS_FILE into slot '$STAGE_SLOT' ($TARGET_DEV) and mark pending_slot='$STAGE_SLOT' while preserving the active slot."
@@ -280,17 +375,20 @@ conf = int(sys.argv[3])
 rb = int(sys.argv[4])
 
 if rb == 1:
-    prev = d.get("previous_good_slot") or ("b" if d.get("active_slot") == "a" else "a")
+    prev = d.get("previous_good_slot")
+    if prev not in ("a", "b") or prev == d.get("active_slot") or d.get("slot_health", {}).get(prev) != "healthy":
+        raise SystemExit("rollback unavailable: no distinct, previously confirmed healthy slot exists")
     failed = d.get("active_slot")
     d.setdefault("slot_health", {})[failed] = "failed"
     d["active_slot"] = prev
+    d["previous_good_slot"] = None
     d["pending_slot"] = None
     d["boot_attempts"] = 0
     d["boot_confirmed"] = True
     d.setdefault("slot_health", {})[prev] = "healthy"
 else:
     if set_act:
-        if d.get("boot_confirmed", True) and d.get("active_slot"):
+        if d.get("boot_confirmed", False) and d.get("active_slot") and d.get("slot_health", {}).get(d["active_slot"]) == "healthy":
             d["previous_good_slot"] = d["active_slot"]
         d["active_slot"] = set_act
         d["pending_slot"] = None
@@ -298,7 +396,6 @@ else:
         d["boot_confirmed"] = False
     if conf == 1:
         act = d.get("active_slot", "a")
-        d["previous_good_slot"] = act
         d["pending_slot"] = None
         d["boot_attempts"] = 0
         d["boot_confirmed"] = True
@@ -314,4 +411,4 @@ PY
   exit 0
 fi
 
-die "no action specified; use --status, --recovery-check, --stage-slot, --set-active, --confirm-boot, or --rollback" 2
+die "no action specified; use --status, --initialize-state, --recovery-check, --stage-slot, --set-active, --confirm-boot, or --rollback" 2

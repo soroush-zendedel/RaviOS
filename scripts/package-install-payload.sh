@@ -65,7 +65,11 @@ ROOTFS_SIZE="$(docker exec "$CONTAINER" stat -c %s "$ROOTFS_SRC")"
 info "Using rootfs source: $ROOTFS_SRC ($ROOTFS_SIZE bytes)"
 
 EFI_DIR_C="/workspace/output/images/efi-part"
+KERNEL_SRC_C="/workspace/output/images/bzImage"
 DOCKER_SEED_C="/workspace/output/images/docker-data-root"
+
+docker exec "$CONTAINER" test -s "$KERNEL_SRC_C" 2>/dev/null \
+  || die "Buildroot kernel is missing or empty: $KERNEL_SRC_C. Complete a kernel build first."
 
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR/efi" "$OUT_DIR/docker-data-seed"
@@ -89,6 +93,16 @@ elif docker exec "$CONTAINER" test -f /workspace/output/images/efi-part.vfat 2>/
 else
   die "No EFI payload found (efi-part/ or efi-part.vfat)"
 fi
+
+# genimage places bzImage at the root of efi-part.vfat. The efi-part/ source
+# directory contains only the EFI/ bootloader tree, so package the kernel
+# separately from the same Buildroot images directory.
+info "Copying kernel from $KERNEL_SRC_C ..."
+docker cp "$CONTAINER:$KERNEL_SRC_C" "$OUT_DIR/efi/bzImage" \
+  || die "docker cp kernel failed"
+KERNEL_SIZE_HOST="$(stat -c %s "$OUT_DIR/efi/bzImage")"
+[[ "$KERNEL_SIZE_HOST" -gt 0 ]] || die "Copied kernel is empty"
+info "bzImage on host: $KERNEL_SIZE_HOST bytes"
 
 if docker exec "$CONTAINER" test -d "$DOCKER_SEED_C" 2>/dev/null; then
   info "Copying docker-data seed tree..."
@@ -152,7 +166,7 @@ JSON
 info ""
 info "Payload ready: $OUT_DIR"
 info "  rootfs.ext4 : $(du -h "$OUT_DIR/rootfs.ext4" | cut -f1)  sha256=${ROOTFS_SHA:0:16}..."
-info "  efi/        : $(du -sh "$OUT_DIR/efi" | cut -f1)"
+info "  efi/        : $(du -sh "$OUT_DIR/efi" | cut -f1) (including bzImage)"
 info "  seed/       : $(du -sh "$OUT_DIR/docker-data-seed" 2>/dev/null | cut -f1 || echo n/a)"
 info ""
 info "Validate with:"

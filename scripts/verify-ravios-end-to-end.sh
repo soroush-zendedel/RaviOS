@@ -135,7 +135,61 @@ mount_ro_if_needed "$EFI_DEV" EFI_MNT EFI_OWN_MOUNT
 
 mount_ro_if_needed "$STATE_DEV" STATE_MNT STATE_OWN_MOUNT
 [[ -f "$STATE_MNT/ravios/state-meta.json" ]] && info "  [OK] Phase 6 state-meta.json present" || { info "  [WARN] Phase 6 state-meta.json missing"; }
-[[ -f "$STATE_MNT/ravios/ab-state.json" ]] && info "  [OK] Phase 8 ab-state.json present" || { info "  [WARN] Phase 8 ab-state.json missing"; }
+AB_STATE_FILE="$STATE_MNT/ravios/ab-state.json"
+if [[ -f "$AB_STATE_FILE" ]]; then
+  if sudo python3 - "$AB_STATE_FILE" "$INSTALL_ID" <<'PYAB'
+import json, sys
+path, expected_id = sys.argv[1], sys.argv[2]
+try:
+    with open(path, encoding="utf-8") as f:
+        d = json.load(f)
+except Exception as exc:
+    raise SystemExit(f"cannot parse A/B state JSON: {exc}")
+if not isinstance(d, dict):
+    raise SystemExit("A/B state must be a JSON object")
+if d.get("install_id") != expected_id:
+    raise SystemExit("A/B state install_id mismatch")
+active = d.get("active_slot")
+previous = d.get("previous_good_slot")
+pending = d.get("pending_slot")
+if active not in ("a", "b"):
+    raise SystemExit("invalid active_slot")
+if previous not in (None, "a", "b"):
+    raise SystemExit("invalid previous_good_slot")
+if previous == active:
+    raise SystemExit("previous_good_slot must differ from active_slot")
+if pending not in (None, "a", "b"):
+    raise SystemExit("invalid pending_slot")
+attempts = d.get("boot_attempts")
+maximum = d.get("max_boot_attempts")
+if type(attempts) is not int or type(maximum) is not int or maximum < 1 or attempts < 0 or attempts > maximum:
+    raise SystemExit("invalid boot attempt counters/range")
+confirmed = d.get("boot_confirmed")
+if type(confirmed) is not bool:
+    raise SystemExit("invalid boot_confirmed value")
+health = d.get("slot_health")
+allowed = {"unconfirmed", "healthy", "staged", "failed", "unknown"}
+if not isinstance(health, dict) or health.get("a") not in allowed or health.get("b") not in allowed:
+    raise SystemExit("invalid slot_health")
+if previous is not None and health.get(previous) != "healthy":
+    raise SystemExit("previous_good_slot is not marked healthy")
+if confirmed and health.get(active) != "healthy":
+    raise SystemExit("boot_confirmed active slot is not marked healthy")
+if pending is not None and pending == active:
+    raise SystemExit("pending_slot must differ from active_slot")
+if pending is not None and health.get(pending) != "staged":
+    raise SystemExit("pending_slot is not marked staged")
+PYAB
+  then
+    info "  [OK] Phase 8 ab-state.json valid and install identity matches"
+  else
+    info "  [FAIL] Phase 8 ab-state.json is invalid or inconsistent"
+    PASS=0
+  fi
+else
+  info "  [FAIL] Phase 8 ab-state.json missing"
+  PASS=0
+fi
 [[ -f "$STATE_MNT/ravios/swap-safety.json" ]] && info "  [OK] Phase 9 swap-safety.json present" || { info "  [WARN] Phase 9 swap-safety.json missing"; }
 
 mount_ro_if_needed "$DOCKER_DEV" DOCKER_MNT DOCKER_OWN_MOUNT
@@ -150,6 +204,6 @@ if [[ "$PASS" -eq 1 ]]; then
   info "Overall status: PASS (all identity-bound partitions and core markers verified)."
   exit 0
 else
-  info "Overall status: FAIL (one or more identity-bound partitions missing)."
+  info "Overall status: FAIL (one or more identity-bound partitions or required metadata checks failed)."
   exit 1
 fi

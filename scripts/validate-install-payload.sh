@@ -42,8 +42,18 @@ EFI_PATH="$(python3 -c "import json;print(json.load(open('$MANIFEST'))['artifact
 [[ -f "$PAYLOAD/$ROOTFS_PATH" ]] || die "rootfs file missing: $ROOTFS_PATH"
 ok "rootfs present ($ROOTFS_PATH)"
 
-[[ -e "$PAYLOAD/$EFI_PATH" ]] || die "efi path missing: $EFI_PATH"
-ok "efi path present ($EFI_PATH)"
+[[ -d "$PAYLOAD/$EFI_PATH" ]] || die "efi path missing or is not a directory: $EFI_PATH"
+ok "efi directory present ($EFI_PATH)"
+
+# A usable UEFI payload must contain the kernel and the GRUB boot files.
+for required_file in \
+  "bzImage" \
+  "EFI/BOOT/bootx64.efi" \
+  "EFI/BOOT/grub.cfg"; do
+  file="$PAYLOAD/$EFI_PATH/$required_file"
+  [[ -s "$file" ]] || die "required EFI file missing or empty: $EFI_PATH/$required_file"
+  ok "EFI file present: $EFI_PATH/$required_file ($(stat -c %s "$file") bytes)"
+done
 
 EXPECTED_SHA="$(python3 -c "import json;print(json.load(open('$MANIFEST'))['artifacts']['rootfs'].get('sha256') or '')")"
 if [[ -n "$EXPECTED_SHA" && "$EXPECTED_SHA" != "null" ]]; then

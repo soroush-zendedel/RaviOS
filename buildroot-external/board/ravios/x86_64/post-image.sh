@@ -218,9 +218,16 @@ support/scripts/genimage.sh \
 
 echo "===== RaviOS UEFI image generation completed ====="
 
-# Optional cleanup of the temporary seed tree (the data is already inside docker-data.ext4)
-if [ -d "$BINARIES_DIR/docker-data-root" ]; then
-    rm -rf "$BINARIES_DIR/docker-data-root"
+# Preserve the Docker Data seed tree for installer payload packaging.
+# In None mode, remove any stale seed left by a previous Create build.
+if [ "$DOCKER_DATA_MODE" = "Create" ]; then
+    echo "===== Preserving Docker Data seed tree for installer payload ====="
+    echo "Seed: $BINARIES_DIR/docker-data-root"
+else
+    if [ -d "$BINARIES_DIR/docker-data-root" ]; then
+        echo "===== Removing stale Docker Data seed tree (mode: None) ====="
+        rm -rf "$BINARIES_DIR/docker-data-root"
+    fi
 fi
 
 # Punch zero holes so disk.img stays sparse on the build filesystem.

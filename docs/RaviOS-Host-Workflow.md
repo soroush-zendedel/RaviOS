@@ -12,7 +12,7 @@
 
 * **Non-Destructive Dual-Boot:** Existing Ubuntu partitions (`nvme0n1p1`–`p4`), Ubuntu EFI files (`\EFI\ubuntu\shimx64.efi`), and existing boot entries remain untouched; RaviOS allocates contiguous unallocated space (`nvme0n1p5`–`p9`)[cite: 2].
 * **Identity-Bound Operations:** Every disk, state, and boot operation binds to `artifacts/install-identity-<uuid>.json` and verifies `PARTUUID` + `PARTLABEL` (`RAVIOS-<id8>-*`)[cite: 2].
-* **Fail-Closed & Token-Gated Mutations:** Destructive or state-changing actions require explicit confirmation tokens (`YES-WRITE-PARTITIONS`, `YES-WRITE-PAYLOAD`, `YES-WRITE-BOOT-ENTRY`, `YES-CONFIGURE-IMMUTABLE-STATE`, `YES-CONFIGURE-DOCKER-DATA`, `YES-STAGE-AB-SLOT`, `YES-UPDATE-AB-BOOT-STATE`, `YES-EVALUATE-SWAP-SAFETY`, `YES-REMOVE-RAVIOS-INSTALL`) and fail closed if required partitions or identifiers are missing or mismatched[cite: 2].
+* **Fail-Closed & Token-Gated Mutations:** Destructive or state-changing actions require explicit confirmation tokens (`YES-WRITE-PARTITIONS`, `YES-WRITE-PAYLOAD`, `YES-WRITE-BOOT-ENTRY`, `YES-CONFIGURE-IMMUTABLE-STATE`, `YES-CONFIGURE-DOCKER-DATA`, `YES-STAGE-AB-SLOT`, `YES-INITIALIZE-AB-STATE`, `YES-UPDATE-AB-BOOT-STATE`, `YES-EVALUATE-SWAP-SAFETY`, `YES-REMOVE-RAVIOS-INSTALL`) and fail closed if required partitions or identifiers are missing or mismatched[cite: 2].
 
 ---
 
@@ -143,6 +143,11 @@ find . -type f -name "*.sh" -exec chmod +x {} \;
 ```bash
 ./scripts/manage-ravios-ab-slot.sh \
   --identity artifacts/install-identity-02508018-f8b5-4c52-a57d-96f92162da4f.json \
+  --initialize-state \
+  --confirm-token YES-INITIALIZE-AB-STATE
+
+./scripts/manage-ravios-ab-slot.sh \
+  --identity artifacts/install-identity-02508018-f8b5-4c52-a57d-96f92162da4f.json \
   --status
 
 ./scripts/manage-ravios-ab-slot.sh \
@@ -156,7 +161,7 @@ find . -type f -name "*.sh" -exec chmod +x {} \;
 
 ```
 
-* Manages `/ravios/ab-state.json` on `persistent-state`, supports staging into a slot (`--stage-slot`) without destroying the active slot, supports rollback (`--rollback`), and checks slot filesystem readiness (`--recovery-check`).
+* Initializes `/ravios/ab-state.json` explicitly and idempotently (`--initialize-state`, token `YES-INITIALIZE-AB-STATE`). The initial active slot A remains unconfirmed (`boot_confirmed: false`, `slot_health.a: unconfirmed`) until a real successful boot is confirmed; no previous-good slot exists initially. Initialization never overwrites existing state. Rollback is refused until a distinct previously confirmed healthy slot exists. The script also supports staging (`--stage-slot`) and recovery checks (`--recovery-check`).
 
 ---
 
