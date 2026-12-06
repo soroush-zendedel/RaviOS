@@ -24,9 +24,31 @@ DRY_RUN=0
 CONFIRM_TOKEN=""
 SLOT="a"   # a | b | both
 
+EFI_MNT=""
+DMNT=""
+
 die() { echo "ERROR: $*" >&2; exit "${2:-1}"; }
 info() { echo "$*"; }
 need_cmd() { command -v "$1" >/dev/null 2>&1 || die "missing command: $1"; }
+
+cleanup() {
+  local rc=$?
+  set +e
+  if [[ -n "${EFI_MNT:-}" ]] && mountpoint -q "$EFI_MNT" 2>/dev/null; then
+    sudo umount "$EFI_MNT" 2>/dev/null || true
+  fi
+  if [[ -n "${EFI_MNT:-}" && -d "$EFI_MNT" ]]; then
+    rmdir "$EFI_MNT" 2>/dev/null || true
+  fi
+  if [[ -n "${DMNT:-}" ]] && mountpoint -q "$DMNT" 2>/dev/null; then
+    sudo umount "$DMNT" 2>/dev/null || true
+  fi
+  if [[ -n "${DMNT:-}" && -d "$DMNT" ]]; then
+    rmdir "$DMNT" 2>/dev/null || true
+  fi
+  exit "$rc"
+}
+trap cleanup EXIT
 
 usage() {
   sed -n '1,18p' "$0" | tail -n +2
@@ -121,6 +143,25 @@ verify_role() {
   echo "$dev"
 }
 
+copy_fat_safe() {
+  local src="$1" dst="$2"
+  # FAT/vfat does not support POSIX ownership/permission preservation; avoid cp -a / cp -p.
+  if [[ -d "$src" ]]; then
+    local item
+    for item in "$src"/. "$src"/*; do
+      [[ -e "$item" ]] || continue
+      local base
+      base="$(basename "$item")"
+      [[ "$base" == "." || "$base" == ".." ]] && continue
+      sudo cp -r --no-preserve=ownership,mode,timestamps "$item" "$dst/"
+    done
+  elif [[ -f "$src" ]]; then
+    sudo cp --no-preserve=ownership,mode,timestamps "$src" "$dst/"
+  else
+    die "unsupported source path for FAT copy: $src"
+  fi
+}
+
 info "=== Phase 4b payload install ==="
 info "  install_id: $INSTALL_ID"
 info "  identity:   $IDENTITY"
@@ -178,11 +219,11 @@ check_slot_size "$ROOTB_DEV" rootfs-b
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
   info "DRY-RUN: would write:"
-  info "  - copy $EFI_SRC → $EFI_DEV (mount + rsync/cp, preserve /ravios/identity.json)"
+  info "  - copy $EFI_SRC -> $EFI_DEV (FAT-safe copy without POSIX ownership/mode preserve, preserve /ravios/identity.json)"
   case "$SLOT" in
-    a) info "  - dd $ROOTFS_FILE → $ROOTA_DEV" ;;
-    b) info "  - dd $ROOTFS_FILE → $ROOTB_DEV" ;;
-    both) info "  - dd $ROOTFS_FILE → $ROOTA_DEV and $ROOTB_DEV" ;;
+    a) info "  - dd $ROOTFS_FILE -> $ROOTA_DEV" ;;
+    b) info "  - dd $ROOTFS_FILE -> $ROOTB_DEV" ;;
+    both) info "  - dd $ROOTFS_FILE -> $ROOTA_DEV and $ROOTB_DEV" ;;
   esac
   info "  - optional docker-data-seed if present"
   info "Nothing written."
@@ -196,45 +237,50 @@ fi
 # --- Write EFI payload ---
 info "Installing EFI payload onto $EFI_DEV ..."
 EFI_MNT="$(mktemp -d)"
-sudo mount "$EFI_DEV" "$EFI_MNT"
+EFI_FSTYPE="$(lsblk -no FSTYPE "$EFI_DEV" 2>/dev/null | head -n1 || true)"
+if [[ "$EFI_FSTYPE" == "vfat" || "$EFI_FSTYPE" == "fat" || "$EFI_FSTYPE" == "msdos" ]]; then
+  sudo mount -t vfat -o uid="$(id -u)",gid="$(id -g)",fmask=0022,dmask=0022 "$EFI_DEV" "$EFI_MNT"
+else
+  sudo mount "$EFI_DEV" "$EFI_MNT"
+fi
+
 # Keep identity if already present
 if [[ -f "$EFI_MNT/ravios/identity.json" ]]; then
   info "  preserving existing /ravios/identity.json"
 else
   sudo mkdir -p "$EFI_MNT/ravios"
-  sudo cp "$IDENTITY" "$EFI_MNT/ravios/identity.json"
+  sudo cp --no-preserve=ownership,mode,timestamps "$IDENTITY" "$EFI_MNT/ravios/identity.json"
 fi
+
 if [[ -d "$EFI_SRC" ]]; then
-  # Copy tree; do not wipe identity
-  sudo cp -a "$EFI_SRC"/. "$EFI_MNT"/
-  # Re-ensure identity not overwritten by empty tree files
+  copy_fat_safe "$EFI_SRC" "$EFI_MNT"
+  # Re-ensure identity not overwritten
   if [[ ! -f "$EFI_MNT/ravios/identity.json" ]]; then
     sudo mkdir -p "$EFI_MNT/ravios"
-    sudo cp "$IDENTITY" "$EFI_MNT/ravios/identity.json"
+    sudo cp --no-preserve=ownership,mode,timestamps "$IDENTITY" "$EFI_MNT/ravios/identity.json"
   fi
 elif [[ -f "$EFI_SRC" ]]; then
   info "  WARNING: efi is a single file ($EFI_SRC); copying into EFI root as-is"
-  sudo cp -a "$EFI_SRC" "$EFI_MNT/"
+  copy_fat_safe "$EFI_SRC" "$EFI_MNT"
 else
-  sudo umount "$EFI_MNT"
-  rmdir "$EFI_MNT"
   die "efi path is neither directory nor file: $EFI_SRC"
 fi
+
+sync
 sudo umount "$EFI_MNT"
 rmdir "$EFI_MNT"
+EFI_MNT=""
 info "  EFI payload installed."
 
 # --- Write rootfs image(s) ---
 write_rootfs() {
   local dev="$1" label="$2"
   info "Writing rootfs image to $label ($dev) ..."
-  # Use oflag=direct when available; fall back otherwise
   if sudo dd if="$ROOTFS_FILE" of="$dev" bs=4M status=progress conv=fsync oflag=direct 2>/dev/null; then
     :
   else
     sudo dd if="$ROOTFS_FILE" of="$dev" bs=4M status=progress conv=fsync
   fi
-  # Restore a friendly filesystem label if the image did not carry one we want
   if command -v e2label >/dev/null 2>&1; then
     case "$label" in
       rootfs-a) sudo e2label "$dev" "RAVIOS-ROOTA" 2>/dev/null || true ;;
@@ -260,8 +306,10 @@ if [[ -d "$SEED" ]] && [[ -n "$(ls -A "$SEED" 2>/dev/null || true)" ]]; then
   DMNT="$(mktemp -d)"
   sudo mount "$DOCKER_DEV" "$DMNT"
   sudo cp -a "$SEED"/. "$DMNT"/
+  sync
   sudo umount "$DMNT"
   rmdir "$DMNT"
+  DMNT=""
   info "  docker-data seed applied."
 else
   info "No docker-data-seed content; leaving docker-data filesystem empty (already formatted)."

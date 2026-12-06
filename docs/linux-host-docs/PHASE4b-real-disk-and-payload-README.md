@@ -132,3 +132,4 @@ Wrong or missing token → script exits without writing.
 
 1. Paste `lsblk` + identity snippet + payload install log.  
 2. Phase 5: independent RaviOS EFI boot files + dual-boot entry while preserving Ubuntu EFI.
+
