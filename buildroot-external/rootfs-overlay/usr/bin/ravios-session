@@ -1,4 +1,9 @@
 #!/bin/sh
+#
+# RaviOS graphical session launcher (Wayland + Niri).
+# Intended to run AFTER successful local login (see profile.d/99-ravios-session.sh).
+# Must not be started as an unconditional boot daemon while getty owns tty1.
+#
 
 set -eu
 
@@ -6,7 +11,18 @@ export LANG=en_US.UTF-8
 export LC_ALL=en_US.UTF-8
 export LANGUAGE=en_US.UTF-8
 
+LOG_DIR=/var/log/ravios
+LOG_FILE="$LOG_DIR/session.log"
+mkdir -p "$LOG_DIR" 2>/dev/null || true
+
+log() {
+    msg="$(date -u +"%Y-%m-%dT%H:%M:%SZ") ravios-session: $*"
+    echo "$msg" >&2
+    echo "$msg" >> "$LOG_FILE" 2>/dev/null || true
+}
+
 if [ "$(id -u)" -ne 0 ]; then
+    log "currently only root sessions are supported"
     echo "ravios-session: currently only root sessions are supported" >&2
     exit 1
 fi
@@ -24,18 +40,29 @@ export XDG_SESSION_DESKTOP=niri
 export LIBSEAT_BACKEND=seatd
 export PATH=/usr/bin:/usr/sbin:/bin:/sbin
 
+log "starting session (XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR)"
+
 exec /usr/bin/dbus-run-session -- /bin/sh -c '
     set -eu
 
+    LOG_DIR=/var/log/ravios
+    LOG_FILE="$LOG_DIR/session.log"
+    log() {
+        msg="$(date -u +"%Y-%m-%dT%H:%M:%SZ") ravios-session: $*"
+        echo "$msg" >&2
+        echo "$msg" >> "$LOG_FILE" 2>/dev/null || true
+    }
+
     hook_pids=""
 
-    /usr/bin/pipewire &
+    /usr/bin/pipewire >>"$LOG_FILE" 2>&1 &
     pw_pid=$!
 
-    /usr/bin/wireplumber &
+    /usr/bin/wireplumber >>"$LOG_FILE" 2>&1 &
     wp_pid=$!
 
     cleanup() {
+        log "session cleanup"
         for pid in $hook_pids; do
             kill "$pid" 2>/dev/null || true
         done
@@ -54,22 +81,25 @@ exec /usr/bin/dbus-run-session -- /bin/sh -c '
     sleep 1
 
     if ! kill -0 "$pw_pid" 2>/dev/null; then
+        log "PipeWire failed to start"
         echo "ravios-session: PipeWire failed to start" >&2
         exit 1
     fi
 
     if ! kill -0 "$wp_pid" 2>/dev/null; then
+        log "WirePlumber failed to start"
         echo "ravios-session: WirePlumber failed to start" >&2
         exit 1
     fi
 
-    /usr/bin/niri --session &
+    log "starting niri --session"
+    /usr/bin/niri --session >>"$LOG_FILE" 2>&1 &
     niri_pid=$!
 
     niri_socket=""
     count=0
 
-    while [ "$count" -lt 10 ]; do
+    while [ "$count" -lt 15 ]; do
         for candidate in "$XDG_RUNTIME_DIR"/niri.*.sock; do
             [ -S "$candidate" ] || continue
             niri_socket=$candidate
@@ -90,15 +120,28 @@ exec /usr/bin/dbus-run-session -- /bin/sh -c '
         export NIRI_SOCKET="$niri_socket"
         export WAYLAND_DISPLAY="$display"
 
+        log "Niri ready (socket=$niri_socket display=$display)"
+
         for hook in /etc/ravios/session.d/*.sh; do
             [ -f "$hook" ] || continue
             [ -x "$hook" ] || continue
-            "$hook" &
+            log "running session hook: $hook"
+            "$hook" >>"$LOG_FILE" 2>&1 &
             hook_pids="$hook_pids $!"
         done
     else
+        log "Niri IPC socket not detected; skipping session hooks"
         echo "ravios-session: Niri IPC socket not detected; skipping session hooks" >&2
+        # If niri already died, surface the failure instead of hanging forever
+        if ! kill -0 "$niri_pid" 2>/dev/null; then
+            log "niri exited early"
+            wait "$niri_pid" || true
+            exit 1
+        fi
     fi
 
     wait "$niri_pid"
+    status=$?
+    log "niri exited with status $status"
+    exit "$status"
 '

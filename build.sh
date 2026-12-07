@@ -16,7 +16,8 @@
 #   ./build.sh --clean-rootfs      # also remove rootfs.ext2 / rootfs.ext4
 #   ./build.sh --export-image      # copy disk.img from volume to ./artifacts/disk.img
 #   ./build.sh --status            # show volumes, container, and key artifact presence
-#   ./build.sh --disk-size 16G     # passed as RAVIOS_DISK_SIZE when Docker Data is created
+#   ./build.sh --docker-data Create --disk-size 16G   # optional VM disk.img with embedded docker-data
+#   (default) Docker Data mode=None: small disk.img (EFI+rootfs only); bare-metal uses PARTLABEL install
 #   ./build.sh --help
 #
 set -Eeuo pipefail
@@ -53,8 +54,9 @@ DO_CLEAN_ROOTFS=0
 DO_EXPORT=0
 DO_STATUS=0
 DO_BUILD=1
-DOCKER_DATA="Create"
+DOCKER_DATA="None"
 DISK_SIZE="16G"
+BUILD_DISK_IMG=0
 
 usage() {
   sed -n '1,30p' "$0" | tail -n +2
@@ -78,6 +80,7 @@ while [[ $# -gt 0 ]]; do
     --status)          DO_STATUS=1; DO_BUILD=0; shift ;;
     --docker-data)     DOCKER_DATA="${2:-}"; shift 2 ;;
     --disk-size)       DISK_SIZE="${2:-}"; shift 2 ;;
+    --disk-img)        BUILD_DISK_IMG=1; shift ;;
     -h|--help)         usage ;;
     *)                 die "Unknown option: $1 (try --help)" ;;
   esac
@@ -342,7 +345,9 @@ run_build() {
   local env_args=(-e "RAVIOS_DOCKER_DATA=$DOCKER_DATA")
   if [[ "$DOCKER_DATA" == "Create" ]]; then
     env_args+=(-e "RAVIOS_DISK_SIZE=$DISK_SIZE")
+    BUILD_DISK_IMG=1
   fi
+  env_args+=(-e "RAVIOS_BUILD_DISK_IMG=$BUILD_DISK_IMG")
 
   docker exec "${env_args[@]}" "$BUILD_CONTAINER" \
     make -C /workspace/buildroot \
@@ -353,12 +358,13 @@ run_build() {
   if docker exec "$BUILD_CONTAINER" test -s /workspace/output/images/disk.img 2>/dev/null; then
     local size
     size="$(docker exec "$BUILD_CONTAINER" stat -c %s /workspace/output/images/disk.img)"
-    info "Build completed. disk.img size = $size bytes"
-    info "Image is inside the container at /workspace/output/images/disk.img"
-    info "Host bind: $ARTIFACTS_DIR (and named volume ravios_buildroot-output)"
+    info "Build completed. disk.img size = $size bytes (VM/smoke image)"
     info "To copy to host: ./build.sh --export-image"
   else
-    info "Build completed (disk.img not present — check post-image / genimage configuration)."
+    info "Build completed without disk.img (normal for bare-metal / oneclick)."
+  fi
+  if docker exec "$BUILD_CONTAINER" test -d /workspace/output/images/docker-data-root 2>/dev/null; then
+    info "Docker Data app seed tree is available for installer packaging."
   fi
 }
 

@@ -1,8 +1,15 @@
 #!/bin/sh
 
-DATA_UUID="66666666-6666-6666-6666-666666666666"
-DATA_LABEL="revayat"
-DATA_PARTLABEL="docker-data"
+# Legacy constants kept for backward compatibility with older images.
+LEGACY_DATA_UUID="66666666-6666-6666-6666-666666666666"
+LEGACY_DATA_LABEL="revayat"
+LEGACY_DATA_PARTLABEL="docker-data"
+
+# Current installer (create-ravios-partitions.sh) uses:
+#   PARTLABEL = RAVIOS-<id8>-DOCKER
+#   LABEL     = RAVIOS-DOCKER
+#   UUID      = generated at install time (not fixed)
+INSTALLER_DATA_LABEL="RAVIOS-DOCKER"
 MOUNTPOINT="/var/lib/docker"
 
 CONFIG_DIR="/etc/ravios"
@@ -60,11 +67,68 @@ read_selection() {
     done < "$CONFIG_FILE"
 }
 
+# Resolve the physical disk that holds the running RootFS.
+# Handles plain partitions and common OverlayFS / stacked layouts used by
+# Buildroot-style immutable roots.
 get_root_disk() {
     ROOT_SOURCE="$(findmnt -n -o SOURCE / 2>/dev/null)"
     [ -n "$ROOT_SOURCE" ] || return 1
 
-    ROOT_PARENT="$(lsblk -ndo PKNAME "$ROOT_SOURCE" 2>/dev/null)"
+    # Prefer the underlying block device when / is an overlay or similar.
+    ROOT_BLOCK=""
+    case "$ROOT_SOURCE" in
+        /dev/*)
+            ROOT_BLOCK="$(readlink -f "$ROOT_SOURCE" 2>/dev/null)"
+            ;;
+        *)
+            # OverlayFS and other stacked mounts: walk to the first real block device
+            # that has a parent disk (PKNAME). Fall back to kernel cmdline root=.
+            ROOT_BLOCK="$(findmnt -n -o SOURCE -T / 2>/dev/null | head -n1)"
+            case "$ROOT_BLOCK" in
+                /dev/*) ROOT_BLOCK="$(readlink -f "$ROOT_BLOCK" 2>/dev/null)" ;;
+                *) ROOT_BLOCK="" ;;
+            esac
+
+            if [ -z "$ROOT_BLOCK" ] || [ ! -b "$ROOT_BLOCK" ]; then
+                # Try lowerdir from overlay options
+                LOWER="$(findmnt -n -o OPTIONS / 2>/dev/null | tr ',' '\n' | sed -n 's/^lowerdir=//p' | head -n1)"
+                if [ -n "$LOWER" ]; then
+                    # lowerdir can be a path; resolve its mount source
+                    LOWER_SRC="$(findmnt -n -o SOURCE -T "$LOWER" 2>/dev/null | head -n1)"
+                    case "$LOWER_SRC" in
+                        /dev/*) ROOT_BLOCK="$(readlink -f "$LOWER_SRC" 2>/dev/null)" ;;
+                    esac
+                fi
+            fi
+
+            if [ -z "$ROOT_BLOCK" ] || [ ! -b "$ROOT_BLOCK" ]; then
+                # Kernel cmdline: root=PARTUUID=... or root=/dev/...
+                CMDLINE="$(cat /proc/cmdline 2>/dev/null)"
+                for tok in $CMDLINE; do
+                    case "$tok" in
+                        root=PARTUUID=*)
+                            PU="${tok#root=PARTUUID=}"
+                            ROOT_BLOCK="$(lsblk -nrpo NAME,PARTUUID 2>/dev/null | awk -v u="$PU" '$2==u {print $1; exit}')"
+                            break
+                            ;;
+                        root=/dev/*)
+                            ROOT_BLOCK="$(readlink -f "${tok#root=}" 2>/dev/null)"
+                            break
+                            ;;
+                        root=UUID=*)
+                            U="${tok#root=UUID=}"
+                            ROOT_BLOCK="$(blkid -U "$U" 2>/dev/null)"
+                            break
+                            ;;
+                    esac
+                done
+            fi
+            ;;
+    esac
+
+    [ -n "$ROOT_BLOCK" ] && [ -b "$ROOT_BLOCK" ] || return 1
+
+    ROOT_PARENT="$(lsblk -ndo PKNAME "$ROOT_BLOCK" 2>/dev/null)"
     [ -n "$ROOT_PARENT" ] || return 1
 
     case "$ROOT_PARENT" in
@@ -81,16 +145,42 @@ get_root_disk() {
     return 0
 }
 
-get_partition_info() {
+# True when the partition looks like a RaviOS docker-data volume.
+# Accepts both the current installer scheme and the legacy fixed UUID/label.
+is_docker_data_partition() {
     PART_DEVICE="$1"
 
     PART_TYPE="$(blkid -p -s TYPE -o value "$PART_DEVICE" 2>/dev/null)"
-    PART_UUID="$(blkid -p -s UUID -o value "$PART_DEVICE" 2>/dev/null)"
-    PART_LABEL="$(blkid -p -s LABEL -o value "$PART_DEVICE" 2>/dev/null)"
+    [ "$PART_TYPE" = "ext4" ] || return 1
 
-    [ "$PART_TYPE" = "ext4" ] &&
-    [ "$PART_UUID" = "$DATA_UUID" ] &&
-    [ "$PART_LABEL" = "$DATA_LABEL" ]
+    PART_LABEL="$(blkid -p -s LABEL -o value "$PART_DEVICE" 2>/dev/null)"
+    PART_UUID="$(blkid -p -s UUID -o value "$PART_DEVICE" 2>/dev/null)"
+    PART_PARTLABEL="$(lsblk -ndo PARTLABEL "$PART_DEVICE" 2>/dev/null)"
+
+    # Current installer
+    if [ "$PART_LABEL" = "$INSTALLER_DATA_LABEL" ]; then
+        return 0
+    fi
+    case "$PART_PARTLABEL" in
+        RAVIOS-*-DOCKER|*-DOCKER)
+            return 0
+            ;;
+    esac
+
+    # Legacy images
+    if [ "$PART_UUID" = "$LEGACY_DATA_UUID" ] && [ "$PART_LABEL" = "$LEGACY_DATA_LABEL" ]; then
+        return 0
+    fi
+    if [ "$PART_PARTLABEL" = "$LEGACY_DATA_PARTLABEL" ]; then
+        return 0
+    fi
+
+    return 1
+}
+
+# Backward-compatible name used by the rest of the script.
+get_partition_info() {
+    is_docker_data_partition "$1"
 }
 
 find_partition_by_uuid() {
@@ -139,9 +229,22 @@ discover_candidates() {
     while read -r name type parent partlabel partuuid; do
         [ "$type" = "part" ] || continue
 
-        if [ "$partlabel" != "$DATA_PARTLABEL" ]; then
-            PART_UUID="$(blkid -p -s UUID -o value "$name" 2>/dev/null)"
-            [ "$PART_UUID" = "$DATA_UUID" ] || continue
+        # Fast pre-filter: only consider partitions that look like docker-data
+        # by PARTLABEL pattern or by full validation (covers legacy UUID/label).
+        candidate=0
+        case "$partlabel" in
+            RAVIOS-*-DOCKER|*-DOCKER|"$LEGACY_DATA_PARTLABEL")
+                candidate=1
+                ;;
+        esac
+
+        if [ "$candidate" -eq 0 ]; then
+            # Still check legacy UUID / current LABEL without relying on PARTLABEL
+            if is_docker_data_partition "$name" 2>/dev/null; then
+                candidate=1
+            else
+                continue
+            fi
         fi
 
         parent="$(readlink -f "$parent" 2>/dev/null)"
@@ -156,7 +259,7 @@ discover_candidates() {
             source="external"
         fi
 
-        if get_partition_info "$name"; then
+        if is_docker_data_partition "$name"; then
             result="valid"
         else
             result="invalid"

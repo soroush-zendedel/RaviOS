@@ -1,0 +1,414 @@
+#!/bin/sh
+# RaviOS system control (runs ON the installed RaviOS system)
+#
+#   ravios              Interactive menu
+#   ravios status       Show slots, current boot, A/B state
+#   ravios switch       Pick a RootFS slot and reboot into it
+#   ravios switch a|b   Switch to that slot and reboot
+#   ravios confirm      Mark current slot as healthy (boot confirmed)
+#   ravios rollback     Prefer previously good slot and reboot
+#   ravios help
+#
+# Requires root for switch / confirm / rollback.
+# Pure POSIX shell — no Python required on the target.
+
+set -eu
+
+die() { echo "ravios: $*" >&2; exit 1; }
+info() { echo "$*"; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "run as root (e.g. ravios switch)"; }
+
+STATE_MNT=""
+EFI_MNT=""
+OWN_STATE=0
+OWN_EFI=0
+
+cleanup() {
+    [ "${OWN_STATE:-0}" -eq 1 ] && [ -n "${STATE_MNT:-}" ] && mountpoint -q "$STATE_MNT" 2>/dev/null && umount "$STATE_MNT" 2>/dev/null || true
+    [ "${OWN_STATE:-0}" -eq 1 ] && [ -n "${STATE_MNT:-}" ] && [ -d "$STATE_MNT" ] && rmdir "$STATE_MNT" 2>/dev/null || true
+    [ "${OWN_EFI:-0}" -eq 1 ] && [ -n "${EFI_MNT:-}" ] && mountpoint -q "$EFI_MNT" 2>/dev/null && umount "$EFI_MNT" 2>/dev/null || true
+    [ "${OWN_EFI:-0}" -eq 1 ] && [ -n "${EFI_MNT:-}" ] && [ -d "$EFI_MNT" ] && rmdir "$EFI_MNT" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+find_by_partlabel_suffix() {
+    lsblk -nrpo NAME,PARTLABEL 2>/dev/null | awk -v s="$1" '
+        $2 ~ ("^RAVIOS-[0-9A-Fa-f]+-" s "$") { print $1; exit }
+    '
+}
+
+partuuid_of() {
+    lsblk -ndo PARTUUID "$1" 2>/dev/null | head -n1
+}
+
+current_root_partuuid() {
+    pu=""
+    for tok in $(cat /proc/cmdline 2>/dev/null); do
+        case "$tok" in
+            root=PARTUUID=*)
+                pu="${tok#root=PARTUUID=}"
+                break
+                ;;
+        esac
+    done
+    if [ -n "$pu" ]; then
+        printf '%s\n' "$pu"
+        return 0
+    fi
+    src="$(findmnt -n -o SOURCE / 2>/dev/null || true)"
+    case "$src" in
+        /dev/*)
+            partuuid_of "$(readlink -f "$src" 2>/dev/null || echo "$src")"
+            ;;
+    esac
+}
+
+slot_of_partuuid() {
+    pu="$1"
+    a="$(find_by_partlabel_suffix ROOTA)"
+    b="$(find_by_partlabel_suffix ROOTB)"
+    [ -n "$a" ] && [ "$(partuuid_of "$a")" = "$pu" ] && { echo a; return 0; }
+    [ -n "$b" ] && [ "$(partuuid_of "$b")" = "$pu" ] && { echo b; return 0; }
+    echo unknown
+}
+
+ensure_state_mount() {
+    if [ -d /state/ravios ] && mountpoint -q /state 2>/dev/null; then
+        STATE_MNT=/state
+        OWN_STATE=0
+        return 0
+    fi
+    dev="$(find_by_partlabel_suffix STATE)"
+    [ -n "$dev" ] || die "persistent-state partition (RAVIOS-*-STATE) not found"
+    existing="$(lsblk -nr -o PATH,MOUNTPOINT 2>/dev/null | awk -v d="$(readlink -f "$dev")" '$1==d && $2!=""{print $2; exit}')"
+    if [ -n "$existing" ]; then
+        STATE_MNT="$existing"
+        OWN_STATE=0
+    else
+        STATE_MNT="$(mktemp -d /tmp/ravios-state.XXXXXX)"
+        OWN_STATE=1
+        mount -t ext4 "$dev" "$STATE_MNT" || die "cannot mount persistent-state $dev"
+    fi
+    mkdir -p "$STATE_MNT/ravios"
+}
+
+ab_state_path() {
+    if [ -n "${STATE_MNT:-}" ] && [ -d "$STATE_MNT/ravios" ]; then
+        echo "$STATE_MNT/ravios/ab-state.json"
+        return
+    fi
+    [ -f /state/ravios/ab-state.json ] && { echo /state/ravios/ab-state.json; return; }
+    [ -f /ravios/ab-state.json ] && { echo /ravios/ab-state.json; return; }
+    echo ""
+}
+
+# Minimal JSON field helpers (good enough for our small ab-state file)
+json_get() {
+    # json_get <file_or_stdin_marker> <key>
+    # If first arg is -, read stdin
+    key="$2"
+    if [ "$1" = "-" ]; then
+        cat
+    else
+        cat "$1" 2>/dev/null || true
+    fi | tr -d '\n' | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n1
+}
+
+json_get_boolish() {
+    key="$2"
+    if [ "$1" = "-" ]; then
+        cat
+    else
+        cat "$1" 2>/dev/null || true
+    fi | tr -d '\n' | sed -n "s/.*\"$key\"[[:space:]]*:[[:space:]]*\(true\|false\|null\).*/\1/p" | head -n1
+}
+
+write_ab_state() {
+    # args: active previous pending confirmed health_a health_b attempts
+    active="$1"
+    previous="$2"
+    pending="$3"
+    confirmed="$4"
+    ha="$5"
+    hb="$6"
+    attempts="$7"
+
+    ensure_state_mount
+    path="$(ab_state_path)"
+    [ -n "$path" ] || path="$STATE_MNT/ravios/ab-state.json"
+    mkdir -p "$(dirname "$path")"
+
+    prev_json="null"
+    [ -n "$previous" ] && [ "$previous" != "null" ] && prev_json="\"$previous\""
+    pend_json="null"
+    [ -n "$pending" ] && [ "$pending" != "null" ] && pend_json="\"$pending\""
+
+    tmp="${path}.tmp.$$"
+    cat > "$tmp" <<JSON
+{
+  "active_slot": "$active",
+  "previous_good_slot": $prev_json,
+  "pending_slot": $pend_json,
+  "boot_attempts": $attempts,
+  "max_boot_attempts": 3,
+  "boot_confirmed": $confirmed,
+  "slot_health": {
+    "a": "$ha",
+    "b": "$hb"
+  }
+}
+JSON
+    mv -f "$tmp" "$path"
+    sync
+    info "Wrote A/B state → $path"
+}
+
+read_state_fields() {
+    # sets: ST_ACTIVE ST_PREV ST_PENDING ST_CONFIRMED ST_HA ST_HB ST_ATTEMPTS
+    path="$(ab_state_path)"
+    ST_ACTIVE=a
+    ST_PREV=""
+    ST_PENDING=""
+    ST_CONFIRMED=false
+    ST_HA=unknown
+    ST_HB=unknown
+    ST_ATTEMPTS=0
+    [ -n "$path" ] && [ -f "$path" ] || return 0
+    v="$(json_get "$path" active_slot)"; [ -n "$v" ] && ST_ACTIVE="$v"
+    v="$(json_get "$path" previous_good_slot)"; ST_PREV="$v"
+    v="$(json_get "$path" pending_slot)"; ST_PENDING="$v"
+    v="$(json_get_boolish "$path" boot_confirmed)"; [ -n "$v" ] && ST_CONFIRMED="$v"
+    # crude health extract
+    ST_HA="$(cat "$path" | tr -d '\n' | sed -n 's/.*"a"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
+    ST_HB="$(cat "$path" | tr -d '\n' | sed -n 's/.*"b"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' | head -n1)"
+    [ -n "$ST_HA" ] || ST_HA=unknown
+    [ -n "$ST_HB" ] || ST_HB=unknown
+    v="$(cat "$path" | tr -d '\n' | sed -n 's/.*"boot_attempts"[[:space:]]*:[[:space:]]*\([0-9]*\).*/\1/p' | head -n1)"
+    [ -n "$v" ] && ST_ATTEMPTS="$v"
+}
+
+ensure_efi_mount() {
+    if [ -d /boot/efi/EFI ] && mountpoint -q /boot/efi 2>/dev/null; then
+        EFI_MNT=/boot/efi
+        OWN_EFI=0
+        return 0
+    fi
+    dev="$(find_by_partlabel_suffix EFI)"
+    [ -n "$dev" ] || die "RaviOS EFI partition (RAVIOS-*-EFI) not found"
+    existing="$(lsblk -nr -o PATH,MOUNTPOINT 2>/dev/null | awk -v d="$(readlink -f "$dev")" '$1==d && $2!=""{print $2; exit}')"
+    if [ -n "$existing" ]; then
+        EFI_MNT="$existing"
+        OWN_EFI=0
+    else
+        EFI_MNT="$(mktemp -d /tmp/ravios-efi.XXXXXX)"
+        OWN_EFI=1
+        mount -t vfat "$dev" "$EFI_MNT" || die "cannot mount EFI $dev"
+    fi
+}
+
+find_grub_cfg() {
+    ensure_efi_mount
+    for c in \
+        "$EFI_MNT/EFI/BOOT/grub.cfg" \
+        "$EFI_MNT/boot/grub/grub.cfg" \
+        "$EFI_MNT/grub.cfg"
+    do
+        [ -f "$c" ] && { echo "$c"; return 0; }
+    done
+    die "grub.cfg not found under EFI partition"
+}
+
+set_grub_root_partuuid() {
+    target_pu="$1"
+    cfg="$(find_grub_cfg)"
+    tmp="${cfg}.tmp.$$"
+    sed "s/root=PARTUUID=[^ ]*/root=PARTUUID=${target_pu}/g" "$cfg" > "$tmp"
+    mv -f "$tmp" "$cfg"
+    sync
+    info "Updated GRUB: root=PARTUUID=$target_pu"
+    info "  ($cfg)"
+}
+
+cmd_status() {
+    a_dev="$(find_by_partlabel_suffix ROOTA || true)"
+    b_dev="$(find_by_partlabel_suffix ROOTB || true)"
+    efi_dev="$(find_by_partlabel_suffix EFI || true)"
+    state_dev="$(find_by_partlabel_suffix STATE || true)"
+    docker_dev="$(find_by_partlabel_suffix DOCKER || true)"
+    cur_pu="$(current_root_partuuid || true)"
+    cur_slot="$(slot_of_partuuid "${cur_pu:-}")"
+
+    echo "=== RaviOS status ==="
+    echo "Current root PARTUUID: ${cur_pu:-unknown}"
+    echo "Current slot:          ${cur_slot}"
+    echo
+    echo "Partitions:"
+    [ -n "$a_dev" ] && echo "  A (ROOTA): $a_dev  PARTUUID=$(partuuid_of "$a_dev")"
+    [ -n "$b_dev" ] && echo "  B (ROOTB): $b_dev  PARTUUID=$(partuuid_of "$b_dev")"
+    [ -n "$efi_dev" ] && echo "  EFI:       $efi_dev"
+    [ -n "$state_dev" ] && echo "  STATE:     $state_dev"
+    [ -n "$docker_dev" ] && echo "  DOCKER:    $docker_dev"
+    echo
+    if ensure_state_mount 2>/dev/null; then
+        read_state_fields
+        path="$(ab_state_path)"
+        echo "A/B state${path:+ ($path)}:"
+        echo "  active_slot:         $ST_ACTIVE"
+        echo "  previous_good_slot:  ${ST_PREV:-null}"
+        echo "  pending_slot:        ${ST_PENDING:-null}"
+        echo "  boot_confirmed:      $ST_CONFIRMED"
+        echo "  boot_attempts:       $ST_ATTEMPTS"
+        echo "  slot_health.a:       $ST_HA"
+        echo "  slot_health.b:       $ST_HB"
+    else
+        echo "A/B state: unavailable (no STATE partition?)"
+    fi
+}
+
+ask_yes() {
+    printf "%s [yes/no]: " "$1"
+    read -r ans
+    case "$ans" in yes|y|Y) return 0 ;; *) return 1 ;; esac
+}
+
+cmd_switch() {
+    need_root
+    target="${1:-}"
+    a_dev="$(find_by_partlabel_suffix ROOTA)"
+    b_dev="$(find_by_partlabel_suffix ROOTB)"
+    [ -n "$a_dev" ] && [ -n "$b_dev" ] || die "ROOTA/ROOTB partitions not found"
+
+    cur_pu="$(current_root_partuuid || true)"
+    cur_slot="$(slot_of_partuuid "${cur_pu:-}")"
+
+    if [ -z "$target" ]; then
+        echo "Current slot: $cur_slot"
+        echo "  1) Switch to A  ($(partuuid_of "$a_dev"))"
+        echo "  2) Switch to B  ($(partuuid_of "$b_dev"))"
+        echo "  3) Cancel"
+        printf "Choice [1-3]: "
+        read -r choice
+        case "$choice" in
+            1) target=a ;;
+            2) target=b ;;
+            *) echo "Cancelled."; return 0 ;;
+        esac
+    fi
+
+    case "$target" in
+        a|A) target=a; tdev="$a_dev" ;;
+        b|B) target=b; tdev="$b_dev" ;;
+        *) die "slot must be a or b" ;;
+    esac
+
+    tpu="$(partuuid_of "$tdev")"
+    [ -n "$tpu" ] || die "cannot read PARTUUID for slot $target"
+
+    if [ "$cur_slot" = "$target" ]; then
+        info "Already on slot $target."
+        ask_yes "Still update GRUB and reboot?" || { echo "Cancelled."; return 0; }
+    else
+        ask_yes "Switch boot to slot $target and reboot now?" || { echo "Cancelled."; return 0; }
+    fi
+
+    set_grub_root_partuuid "$tpu"
+
+    ensure_state_mount
+    read_state_fields
+    prev="$ST_PREV"
+    if [ "$ST_CONFIRMED" = "true" ] && [ "$ST_ACTIVE" = "a" -o "$ST_ACTIVE" = "b" ]; then
+        prev="$ST_ACTIVE"
+    elif [ -z "$prev" ] && [ "$cur_slot" = "a" -o "$cur_slot" = "b" ]; then
+        prev="$cur_slot"
+    fi
+    ha="$ST_HA"
+    hb="$ST_HB"
+    if [ "$target" = "a" ]; then ha=pending; else hb=pending; fi
+    attempts=$((ST_ATTEMPTS + 1))
+    write_ab_state "$target" "$prev" "" false "$ha" "$hb" "$attempts"
+
+    info "Rebooting into slot $target..."
+    sync
+    sleep 1
+    reboot
+}
+
+cmd_confirm() {
+    need_root
+    cur_pu="$(current_root_partuuid || true)"
+    cur_slot="$(slot_of_partuuid "${cur_pu:-}")"
+    [ "$cur_slot" = "a" ] || [ "$cur_slot" = "b" ] || die "cannot determine current slot"
+
+    ensure_state_mount
+    read_state_fields
+    ha="$ST_HA"
+    hb="$ST_HB"
+    if [ "$cur_slot" = "a" ]; then ha=healthy; else hb=healthy; fi
+    write_ab_state "$cur_slot" "$ST_PREV" "" true "$ha" "$hb" 0
+    info "Slot $cur_slot marked healthy (boot confirmed)."
+}
+
+cmd_rollback() {
+    need_root
+    ensure_state_mount
+    read_state_fields
+    prev="$ST_PREV"
+    if [ "$prev" != "a" ] && [ "$prev" != "b" ]; then
+        die "no previous_good_slot recorded; use: ravios switch a|b"
+    fi
+    info "Rolling back to previous good slot: $prev"
+    cmd_switch "$prev"
+}
+
+cmd_menu() {
+    cmd_status
+    echo
+    echo "=== RaviOS menu ==="
+    echo "  1) Switch RootFS slot (and reboot)"
+    echo "  2) Confirm current slot as healthy"
+    echo "  3) Rollback to previous good slot"
+    echo "  4) Status again"
+    echo "  5) Quit"
+    printf "Choice [1-5]: "
+    read -r c
+    case "$c" in
+        1) cmd_switch ;;
+        2) cmd_confirm ;;
+        3) cmd_rollback ;;
+        4) cmd_status ;;
+        *) ;;
+    esac
+}
+
+usage() {
+    cat <<'U'
+Usage: ravios [command]
+
+  (no args)     Interactive menu
+  status        Show partitions, current slot, A/B state
+  switch [a|b]  Point GRUB at slot and reboot (asks for confirmation)
+  confirm       Mark the currently running slot as healthy
+  rollback      Switch to previous_good_slot and reboot
+  help          This help
+
+Examples:
+  ravios
+  ravios status
+  ravios switch b
+  ravios confirm
+  ravios rollback
+U
+}
+
+cmd="${1:-menu}"
+[ "$#" -gt 0 ] && shift || true
+
+case "$cmd" in
+    menu) cmd_menu ;;
+    status) cmd_status ;;
+    switch) cmd_switch "${1:-}" ;;
+    confirm) cmd_confirm ;;
+    rollback) cmd_rollback ;;
+    help|-h|--help) usage ;;
+    *) usage; exit 2 ;;
+esac

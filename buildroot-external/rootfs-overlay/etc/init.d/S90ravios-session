@@ -1,21 +1,42 @@
 #!/bin/sh
+#
+# RaviOS graphical session helper
+#
+# IMPORTANT: Do NOT start the Wayland compositor (Niri) here as a boot-time
+# background daemon. Doing so races with getty on tty1, steals the seat/input
+# devices via seatd, and leaves the console unusable after login (or even
+# before).
+#
+# Correct lifecycle (see incident report):
+#   1. Boot services (including seatd) start.
+#   2. Getty owns the login console.
+#   3. After successful local login, /etc/profile.d/99-ravios-session.sh
+#      (or an explicit "ravios-session" command) starts the graphical session.
+#
+# This script only prepares runtime directories so a post-login session can
+# start cleanly. It intentionally does not launch niri/pipewire.
+#
 
 DAEMON="ravios-session"
 PIDFILE="/var/run/$DAEMON.pid"
+RUNTIME_DIR="/run/user/0"
 
 start() {
-    printf "Starting $DAEMON: "
-    if [ "$(tty)" = "/dev/tty1" ] || [ -z "$SSH_CONNECTION" ]; then
-        start-stop-daemon -S -b -m -p "$PIDFILE" -x /usr/bin/ravios-session
-        echo "OK"
-    else
-        echo "skipped (not on console)"
-    fi
+    printf "Preparing $DAEMON runtime: "
+    mkdir -p "$RUNTIME_DIR" /etc/ravios/session.d
+    chmod 0700 "$RUNTIME_DIR" 2>/dev/null || true
+    # Do not start the compositor at boot.
+    echo "OK (deferred until login)"
 }
 
 stop() {
     printf "Stopping $DAEMON: "
-    start-stop-daemon -K -p "$PIDFILE"
+    if [ -f "$PIDFILE" ]; then
+        start-stop-daemon -K -p "$PIDFILE" 2>/dev/null || true
+        rm -f "$PIDFILE"
+    fi
+    # Best-effort cleanup of a session that may have been started after login
+    pkill -x niri 2>/dev/null || true
     echo "OK"
 }
 

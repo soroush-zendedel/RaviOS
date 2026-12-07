@@ -65,10 +65,13 @@ case "$DOCKER_DATA_MODE" in
         ;;
 
     None)
+        # Preferred for bare-metal: no 16G docker-data inside disk.img.
+        # Real Docker Data is a GPT partition created by create-ravios-partitions
+        # (PARTLABEL RAVIOS-*-DOCKER). disk.img is only a small EFI+rootfs smoke image.
         GENIMAGE_CONFIG="$BOARD_DIR/genimage-uefi-no-docker-data.cfg"
 
-        echo "Docker Data:     Disabled"
-        echo "Disk Size:       Automatic"
+        echo "Docker Data:     Not embedded in disk.img (installer / PARTLABEL path)"
+        echo "Disk Size:       Automatic (EFI + rootfs only)"
         ;;
 
     *)
@@ -120,12 +123,8 @@ prepare_docker_data_seed() {
     rm -rf "$SEED_ROOT"
     mkdir -p "$SEED_ROOT"
 
-    if [ "$DOCKER_DATA_MODE" != "Create" ]; then
-        echo "===== Skipping app seed tree (Docker Data mode is not Create) =====" >&2
-        printf '%s\n' "$SEED_ROOT"
-        return 0
-    fi
-
+    # Always prepare app seed for bare-metal installer packaging.
+    # disk.img embedding (Create mode) is optional and separate.
     APPS_SRC="$PROJECT_ROOT/artifacts/ravios-apps"
     SEED_APPS="$SEED_ROOT/ravios-apps"
     mkdir -p "$SEED_APPS"
@@ -211,38 +210,49 @@ else
         > "$BINARIES_DIR/genimage-uefi.cfg"
 fi
 
-echo "===== Creating RaviOS UEFI disk image ====="
+# Bare-metal path needs: rootfs.ext2, bzImage, efi-part/, optional docker-data-root seed.
+# disk.img is only for QEMU/VM smoke tests — skip it unless explicitly requested.
+BUILD_DISK_IMG="${RAVIOS_BUILD_DISK_IMG:-}"
+if [ -z "$BUILD_DISK_IMG" ]; then
+    if [ "$DOCKER_DATA_MODE" = "Create" ]; then
+        BUILD_DISK_IMG=1
+    else
+        BUILD_DISK_IMG=0
+    fi
+fi
 
-support/scripts/genimage.sh \
-    -c "$BINARIES_DIR/genimage-uefi.cfg"
+if [ "$BUILD_DISK_IMG" = "1" ]; then
+    echo "===== Creating RaviOS UEFI disk image ====="
 
-echo "===== RaviOS UEFI image generation completed ====="
+    support/scripts/genimage.sh         -c "$BINARIES_DIR/genimage-uefi.cfg"
 
-# Preserve the Docker Data seed tree for installer payload packaging.
-# In None mode, remove any stale seed left by a previous Create build.
-if [ "$DOCKER_DATA_MODE" = "Create" ]; then
+    echo "===== RaviOS UEFI image generation completed ====="
+
+    if command -v fallocate >/dev/null 2>&1; then
+        echo "===== Sparse-optimizing disk.img (fallocate -d) ====="
+        fallocate -d "$BINARIES_DIR/disk.img" || true
+    elif command -v truncate >/dev/null 2>&1; then
+        if cp --sparse=always "$BINARIES_DIR/disk.img" "$BINARIES_DIR/disk.img.sparse" 2>/dev/null; then
+            mv -f "$BINARIES_DIR/disk.img.sparse" "$BINARIES_DIR/disk.img"
+        fi
+    fi
+
+    IMAGE_SIZE_BYTES="$(wc -c < "$BINARIES_DIR/disk.img")"
+    IMAGE_BLOCKS_APPARENT="$(du -B1 "$BINARIES_DIR/disk.img" 2>/dev/null | awk '{print $1}')"
+    echo "Final image logical size:  $IMAGE_SIZE_BYTES bytes"
+    if [ -n "$IMAGE_BLOCKS_APPARENT" ]; then
+        echo "Final image on-disk size:  $IMAGE_BLOCKS_APPARENT bytes (sparse)"
+    fi
+else
+    echo "===== Skipping disk.img (bare-metal / installer path) ====="
+    echo "Artifacts ready for package-install-payload: rootfs, bzImage, efi-part/"
+    echo "To build a VM disk.img: RAVIOS_BUILD_DISK_IMG=1 ./build.sh"
+    echo "  or: ./build.sh --docker-data Create --disk-size 16G"
+    rm -f "$BINARIES_DIR/disk.img"
+fi
+
+# Always keep the Docker Data seed tree for package-install-payload / oneclick.
+if [ -d "$BINARIES_DIR/docker-data-root" ]; then
     echo "===== Preserving Docker Data seed tree for installer payload ====="
     echo "Seed: $BINARIES_DIR/docker-data-root"
-else
-    if [ -d "$BINARIES_DIR/docker-data-root" ]; then
-        echo "===== Removing stale Docker Data seed tree (mode: None) ====="
-        rm -rf "$BINARIES_DIR/docker-data-root"
-    fi
-fi
-
-# Punch zero holes so disk.img stays sparse on the build filesystem.
-if command -v fallocate >/dev/null 2>&1; then
-    echo "===== Sparse-optimizing disk.img (fallocate -d) ====="
-    fallocate -d "$BINARIES_DIR/disk.img" || true
-elif command -v truncate >/dev/null 2>&1; then
-    if cp --sparse=always "$BINARIES_DIR/disk.img" "$BINARIES_DIR/disk.img.sparse" 2>/dev/null; then
-        mv -f "$BINARIES_DIR/disk.img.sparse" "$BINARIES_DIR/disk.img"
-    fi
-fi
-
-IMAGE_SIZE_BYTES="$(wc -c < "$BINARIES_DIR/disk.img")"
-IMAGE_BLOCKS_APPARENT="$(du -B1 "$BINARIES_DIR/disk.img" 2>/dev/null | awk '{print $1}')"
-echo "Final image logical size:  $IMAGE_SIZE_BYTES bytes"
-if [ -n "$IMAGE_BLOCKS_APPARENT" ]; then
-    echo "Final image on-disk size:  $IMAGE_BLOCKS_APPARENT bytes (sparse)"
 fi

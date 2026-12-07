@@ -1,16 +1,46 @@
 #!/bin/sh
+#
+# Start dockerd only when dedicated Docker Data is ready.
+# Validation matches installer layout (RAVIOS-*-DOCKER / LABEL RAVIOS-DOCKER)
+# and optional /etc/ravios/docker-data.conf — not the legacy fixed FS UUID.
+#
 
 DAEMON="dockerd"
 PIDFILE="/var/run/$DAEMON.pid"
 
-DATA_UUID="66666666-6666-6666-6666-666666666666"
-DATA_LABEL="revayat"
 MOUNTPOINT="/var/lib/docker"
 STATUS_FILE="/var/lib/ravios/docker-data/status"
+
+# Legacy image support only
+LEGACY_DATA_UUID="66666666-6666-6666-6666-666666666666"
+LEGACY_DATA_LABEL="revayat"
+INSTALLER_DATA_LABEL="RAVIOS-DOCKER"
 
 DOCKERD_ARGS=""
 
 [ -r "/etc/default/$DAEMON" ] && . "/etc/default/$DAEMON"
+
+is_valid_docker_data_fs() {
+    dev="$1"
+    type="$(blkid -p -s TYPE -o value "$dev" 2>/dev/null)"
+    [ "$type" = "ext4" ] || return 1
+
+    label="$(blkid -p -s LABEL -o value "$dev" 2>/dev/null)"
+    uuid="$(blkid -p -s UUID -o value "$dev" 2>/dev/null)"
+    partlabel="$(lsblk -ndo PARTLABEL "$dev" 2>/dev/null)"
+
+    [ "$label" = "$INSTALLER_DATA_LABEL" ] && return 0
+
+    case "$partlabel" in
+        RAVIOS-*-DOCKER|*-DOCKER) return 0 ;;
+    esac
+
+    if [ "$uuid" = "$LEGACY_DATA_UUID" ] && [ "$label" = "$LEGACY_DATA_LABEL" ]; then
+        return 0
+    fi
+
+    return 1
+}
 
 check_docker_data() {
     printf "Checking Docker Data: "
@@ -27,7 +57,6 @@ check_docker_data() {
 
     if [ "$STATUS" != "ready" ] ||
        [ -z "$DEVICE" ] ||
-       [ -z "$EXPECTED_DISK_ID" ] ||
        [ -z "$EXPECTED_PARTUUID" ]; then
         echo "FAIL (storage is not ready)"
         return 1
@@ -56,19 +85,19 @@ check_docker_data() {
     PARENT_REAL="$(readlink -f "$PARENT" 2>/dev/null)"
     ACTUAL_DISK_ID="$(lsblk -ndo ID-LINK "$PARENT_REAL" 2>/dev/null)"
 
-    if [ "$ACTUAL_PARTUUID" != "$EXPECTED_PARTUUID" ] ||
-       [ "$ACTUAL_DISK_ID" != "$EXPECTED_DISK_ID" ]; then
-        echo "FAIL (device identity mismatch)"
+    if [ "$ACTUAL_PARTUUID" != "$EXPECTED_PARTUUID" ]; then
+        echo "FAIL (identity mismatch)"
         return 1
     fi
 
-    ACTUAL_UUID="$(blkid -p -s UUID -o value "$DEVICE_REAL" 2>/dev/null)"
-    ACTUAL_TYPE="$(blkid -p -s TYPE -o value "$DEVICE_REAL" 2>/dev/null)"
-    ACTUAL_LABEL="$(blkid -p -s LABEL -o value "$DEVICE_REAL" 2>/dev/null)"
+    # DISK_ID is best-effort: empty expected is OK; if both set they must match
+    if [ -n "$EXPECTED_DISK_ID" ] && [ -n "$ACTUAL_DISK_ID" ] && \
+       [ "$ACTUAL_DISK_ID" != "$EXPECTED_DISK_ID" ]; then
+        echo "FAIL (identity mismatch)"
+        return 1
+    fi
 
-    if [ "$ACTUAL_UUID" != "$DATA_UUID" ] ||
-       [ "$ACTUAL_TYPE" != "ext4" ] ||
-       [ "$ACTUAL_LABEL" != "$DATA_LABEL" ]; then
+    if ! is_valid_docker_data_fs "$DEVICE_REAL"; then
         echo "FAIL (invalid filesystem)"
         return 1
     fi
