@@ -186,11 +186,28 @@ wait_for_depends() {
 # ---------- per-app processing ----------
 # phase: load | start | all (default)
 
+# Prefer the current Bundle layout image/*; retain compatibility with legacy image.tar.
+find_seed_image_archive() {
+    _dir="$1"
+    if [ -d "$_dir/image" ]; then
+        for _f in "$_dir/image"/*.tar "$_dir/image"/*.tar.gz "$_dir/image"/*.tgz; do
+            [ -f "$_f" ] && [ -s "$_f" ] || continue
+            printf '%s\n' "$_f"
+            return 0
+        done
+    fi
+    if [ -s "$_dir/image.tar" ]; then
+        printf '%s\n' "$_dir/image.tar"
+        return 0
+    fi
+    return 1
+}
+
 process_app() {
     app_dir="$1"
     phase="${2:-all}"
     app_json="$app_dir/app.json"
-    image_tar="$app_dir/image.tar"
+    image_tar="$(find_seed_image_archive "$app_dir" 2>/dev/null || true)"
 
     [ -r "$app_json" ] || return 0
 
@@ -243,8 +260,11 @@ process_app() {
     fi
 
     if [ "$need_load" -eq 1 ]; then
-        if [ ! -s "$image_tar" ]; then
-            log "SKIP load for $name: image missing and no seed tar at $image_tar"
+        if [ -z "$image_tar" ] || [ ! -s "$image_tar" ]; then
+            image_tar="$(find_seed_image_archive "$app_dir" 2>/dev/null || true)"
+        fi
+        if [ -z "$image_tar" ] || [ ! -s "$image_tar" ]; then
+            log "SKIP load for $name: image missing and no seed tar under $app_dir/image/ (or legacy image.tar)"
             # continue; container may still be startable if image somehow exists
         else
             log "loading $image_tar ..."
@@ -261,8 +281,12 @@ process_app() {
     else
         # already present; still record version if we have it
         [ -n "$version" ] && record_loaded_version "$name" "$version"
-        # clean leftover tar if any
-        [ -f "$image_tar" ] && rm -f "$image_tar"
+        # Clean leftover seed archives after successful image availability, in either layout.
+        if [ -n "$image_tar" ] && [ -f "$image_tar" ]; then rm -f "$image_tar"; fi
+        for _leftover in "$app_dir"/image.tar "$app_dir"/image/*.tar "$app_dir"/image/*.tar.gz "$app_dir"/image/*.tgz; do
+            [ -f "$_leftover" ] || continue
+            rm -f "$_leftover"
+        done
     fi
 
     # Phase "load": stop after image/model work (no container start)

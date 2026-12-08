@@ -109,6 +109,65 @@ if docker exec "$CONTAINER" test -d "$DOCKER_SEED_C" 2>/dev/null; then
   docker cp "$CONTAINER:$DOCKER_SEED_C/." "$OUT_DIR/docker-data-seed/" || true
 fi
 
+# ---------------------------------------------------------------------------
+# Always include host-side RaviOS application Bundles in the install payload.
+# This is required for bare-metal builds (RAVIOS_DOCKER_DATA=None), where
+# post-image does not embed a docker-data filesystem in disk.img.
+# ---------------------------------------------------------------------------
+seed_apps_from_host_artifacts() {
+  local apps_src="${PROJECT_ROOT}/artifacts/ravios-apps"
+  local seed_apps="${OUT_DIR}/docker-data-seed/ravios-apps"
+  local app_dir base dest alt f found n
+
+  mkdir -p "${OUT_DIR}/docker-data-seed"
+  if [[ ! -d "$apps_src" ]]; then
+    info "WARNING: $apps_src not found — install payload will have no ravios-apps seed"
+    return 0
+  fi
+
+  info "Seeding application Bundles from $apps_src → docker-data-seed/ravios-apps/"
+  mkdir -p "$seed_apps"
+  for app_dir in "$apps_src"/*; do
+    [[ -d "$app_dir" ]] || continue
+    base="$(basename "$app_dir")"
+    [[ -f "$app_dir/app.json" ]] || { info "  skip $base (no app.json)"; continue; }
+
+    dest="$seed_apps/$base"
+    # OUT_DIR was recreated above; remove only this staged copy, never source data.
+    rm -rf -- "$dest"
+    mkdir -p "$dest"
+    cp -a "$app_dir"/. "$dest"/
+    mkdir -p "$dest/image"
+
+    if [[ -s "$dest/image.tar" && ! -s "$dest/image/image.tar" ]]; then
+      info "  migrating legacy image.tar → image/image.tar for $base"
+      mv -- "$dest/image.tar" "$dest/image/image.tar"
+    fi
+    for alt in "$dest"/*.tar; do
+      [[ -f "$alt" ]] || continue
+      [[ "$(basename "$alt")" == "image.tar" ]] && continue
+      info "  normalizing $(basename "$alt") → image/ for $base"
+      mv -- "$alt" "$dest/image/$(basename "$alt")"
+    done
+    rm -f -- "$dest/.prepare-stamp"
+
+    found=0
+    for f in "$dest/image"/*.tar "$dest/image"/*.tar.gz "$dest/image"/*.tgz; do
+      [[ -f "$f" && -s "$f" ]] || continue
+      found=1; break
+    done
+    if [[ "$found" -eq 1 ]]; then
+      info "  prepared $base (image archive under image/)"
+    else
+      info "  prepared $base metadata only (WARNING: no non-empty image archive under image/)"
+    fi
+  done
+  n="$(find "$seed_apps" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')"
+  info "docker-data-seed/ravios-apps: $n app Bundle(s)"
+}
+
+seed_apps_from_host_artifacts
+
 info "Writing SHA256SUMS..."
 (
   cd "$OUT_DIR"

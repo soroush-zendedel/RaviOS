@@ -554,7 +554,7 @@ EFI_MNT=""
 # --- Optional docker-data seed ---
 SEED="$PAYLOAD/docker-data-seed"
 if [[ -d "$SEED" ]] && [[ -n "$(ls -A "$SEED" 2>/dev/null || true)" ]]; then
-  info "Seeding docker-data from $SEED ..."
+  info "Seeding docker-data from $SEED (including ravios-apps when packaged) ..."
   DMNT="$(mktemp -d)"
   sudo mount "$DOCKER_DEV" "$DMNT"
   sudo cp -a "$SEED"/. "$DMNT"/
@@ -563,6 +563,9 @@ if [[ -d "$SEED" ]] && [[ -n "$(ls -A "$SEED" 2>/dev/null || true)" ]]; then
   rmdir "$DMNT"
   DMNT=""
   info "  docker-data seed applied."
+  if [[ -d "$SEED/ravios-apps" ]]; then
+    info "  ravios-apps Bundles seeded: $(find "$SEED/ravios-apps" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')"
+  fi
 else
   info "No docker-data-seed content; leaving docker-data filesystem empty (already formatted)."
 fi

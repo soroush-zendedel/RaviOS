@@ -1061,7 +1061,7 @@ PY
 
   if [[ -x "$SCRIPTS/configure-ravios-docker-data.sh" ]]; then
     hdr "Docker Data"
-    if ask_yes "Initialize Docker Data layout?"; then
+    if ask_yes "Initialize Docker Data layout and seed ravios-apps Bundles when available?"; then
       "$SCRIPTS/configure-ravios-docker-data.sh" \
         --identity "$identity" \
         --confirm-token YES-CONFIGURE-DOCKER-DATA \

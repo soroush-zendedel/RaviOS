@@ -139,6 +139,8 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   info "DRY-RUN: would validate $DOCKER_DEV and prepare:"
   info "  - /docker (dedicated Docker Engine data root on $DOCKER_DEV)"
   info "  - /ravios/docker-meta.json (install_id=$INSTALL_ID, docker_root=/docker)"
+  info "  - /ravios-apps/<app>/app.json (seeded from artifacts/ravios-apps when available)"
+  info "  - /ravios-apps/<app>/app.json (seeded from artifacts/ravios-apps when available)"
   info "Nothing written."
   exit 0
 fi
@@ -166,6 +168,60 @@ cat <<EOF | sudo tee "$DOCKER_MNT/ravios/docker-meta.json" >/dev/null
   "reinstall_policy": "recreate_ravios_owned_unless_explicitly_confirmed"
 }
 EOF
+
+# Seed application Bundles without deleting unrelated/existing docker-data content.
+# Existing files with the same relative path are updated from the project Bundle;
+# files not present in the source are retained.
+seed_ravios_apps_onto_docker_data() {
+  local apps_src="${PROJECT_ROOT}/artifacts/ravios-apps"
+  local seed_apps="$DOCKER_MNT/ravios-apps"
+  local app_dir base dest alt f found n
+
+  if [[ ! -d "$apps_src" ]]; then
+    info "WARNING: $apps_src not found — docker-data has no ravios-apps seed"
+    return 0
+  fi
+  info "Seeding application Bundles onto docker-data from $apps_src ..."
+  sudo mkdir -p "$seed_apps"
+  for app_dir in "$apps_src"/*; do
+    [[ -d "$app_dir" ]] || continue
+    base="$(basename "$app_dir")"
+    [[ -f "$app_dir/app.json" ]] || { info "  skip $base (no app.json)"; continue; }
+    dest="$seed_apps/$base"
+    sudo mkdir -p "$dest"
+    sudo cp -a "$app_dir"/. "$dest"/
+    sudo mkdir -p "$dest/image"
+
+    if [[ -s "$dest/image.tar" && ! -s "$dest/image/image.tar" ]]; then
+      info "  migrating legacy image.tar → image/image.tar for $base"
+      sudo mv -- "$dest/image.tar" "$dest/image/image.tar"
+    fi
+    for alt in "$dest"/*.tar; do
+      [[ -f "$alt" ]] || continue
+      [[ "$(basename "$alt")" == "image.tar" ]] && continue
+      info "  normalizing $(basename "$alt") → image/ for $base"
+      sudo mv -- "$alt" "$dest/image/$(basename "$alt")"
+    done
+    sudo rm -f -- "$dest/.prepare-stamp"
+    found=0
+    for f in "$dest/image"/*.tar "$dest/image"/*.tar.gz "$dest/image"/*.tgz; do
+      [[ -f "$f" && -s "$f" ]] || continue
+      found=1; break
+    done
+    if [[ "$found" -eq 1 ]]; then
+      info "  seeded $base (image archive under image/)"
+    else
+      info "  seeded $base metadata only (WARNING: no non-empty image archive under image/)"
+    fi
+  done
+  sudo find "$seed_apps" -type d -exec chmod u+rwx,go+rx {} \; 2>/dev/null || true
+  sudo find "$seed_apps" -type f -exec chmod u+rw,go+r {} \; 2>/dev/null || true
+  n="$(find "$seed_apps" -mindepth 1 -maxdepth 1 -type d 2>/dev/null | wc -l | tr -d ' ')"
+  info "docker-data/ravios-apps: $n app Bundle(s)"
+}
+
+seed_ravios_apps_onto_docker_data
+
 
 sync
 info "Docker data layout initialized on $DOCKER_DEV:"

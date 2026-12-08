@@ -231,6 +231,11 @@ if [ "$DOCKER_DATA_MODE" = "Create" ]; then
 
     echo "Docker Data seed directory for mke2fs -d: $SEED_ROOT_ABS"
 else
+    # Bare-metal (None): materialize the seed tree for package-install-payload.
+    # It is not embedded in disk.img; the installer copies it to the real partition.
+    SEED_ROOT="$(prepare_docker_data_seed)"
+    echo "Docker Data seed tree prepared for packaging (not embedded in disk.img): $SEED_ROOT"
+
     sed \
         -e "s/ROOT_PARTUUID/$ROOT_PARTUUID/g" \
         "$GENIMAGE_CONFIG" \
