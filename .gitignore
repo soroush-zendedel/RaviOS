@@ -70,3 +70,4 @@ artifacts/ravios-apps/**/image.tar
 artifacts/ravios-apps/**/image.tar
 artifacts/install-payload*
 artifacts/install-identity*
+artifacts/slot-meta-*
