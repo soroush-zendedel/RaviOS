@@ -1,44 +1,74 @@
 # RaviOS documentation
 
-This directory is organized around the current source tree. Prefer these documents over material in `archive/` when operating or changing the current implementation.
+This directory is the navigation point for RaviOS's current architecture, operations, development process and historical records.
 
 ## Start here
 
-| If you want to… | Read |
-|---|---|
-| Understand what RaviOS currently is | [Current project state](status/current-state.md) |
-| Understand system boundaries and boot/storage design | [System architecture](architecture/system-architecture.md) |
-| Build from an Ubuntu host | [Building RaviOS](getting-started/building.md) |
-| Package and install on a physical disk | [Installation and storage](operations/installation.md) |
-| Add, import or manage Docker applications | [Application management](operations/application-management.md) |
-| Change the source safely | [Development workflow](development/workflow.md) |
-| Review design choices | [Architecture decisions](decisions/README.md) |
+1. Read the repository [README](../README.md) for project orientation.
+2. Read the root [AGENTS.md](../AGENTS.md) before making an agent-assisted change.
+3. Read [Current project state](status/current-state.md) for the implementation and validation snapshot.
+4. Open only the relevant subsystem guide and module README; do not read the entire documentation tree by default.
 
 ## Directory layout
 
 ```text
 docs/
-├── README.md                         # This index
-├── architecture/                     # Current architecture and contracts
-├── decisions/                        # Recorded decisions and rationale
-├── development/                      # Contributor/build workflow
-├── getting-started/                  # Host requirements and build instructions
-├── milestones/                       # Dated project milestones and retained screenshots
-├── operations/                       # Installation, storage and app operations
-├── status/                            # Current implementation and validation status
-├── archive/                           # Superseded designs, patch logs and historical notes
-└── system-inventory.md                # Generated from the active Buildroot output
+├── README.md
+├── architecture/       # Current system architecture and contracts
+├── decisions/          # Durable architecture decisions and rationale
+├── development/
+│   ├── agent-development-standard.md
+│   ├── documentation-policy.md
+│   ├── branch-workflow.md
+│   ├── current-state-maintenance.md
+│   ├── checklists/
+│   ├── templates/
+│   └── branches/       # Branch-local worklogs and meaningful commit records
+├── getting-started/    # Host requirements and build instructions
+├── milestones/         # Significant project stages and evidence
+├── operations/         # Installation, storage and app operations
+├── status/             # Current implementation and validation status
+├── archive/            # Superseded designs, patch notes and historical notes
+└── system-inventory.md # Generated from active Buildroot output
 ```
+
+## Main guides
+
+| Topic | Document |
+|---|---|
+| System design | [Architecture](architecture/system-architecture.md) |
+| Build | [Building RaviOS](getting-started/building.md) |
+| Installation/storage | [Installation and storage operations](operations/installation.md) |
+| Application Bundles | [Application management](operations/application-management.md) |
+| Contributor workflow | [Development workflow](development/workflow.md) |
+| Agent rules and low-token navigation | [Agent Development Standard](development/agent-development-standard.md) |
+| Documentation requirements | [Documentation Policy](development/documentation-policy.md) |
+| Branch and commit process | [Branch Development Workflow](development/branch-workflow.md) |
+| Updating project status | [Current-state maintenance](development/current-state-maintenance.md) |
+| Architecture decisions | [Decisions](decisions/README.md) |
+| Current implementation snapshot | [Current state](status/current-state.md) |
+| Build inventory | [System inventory](system-inventory.md) |
 
 ## Component documentation
 
-Some subsystems also maintain a focused README next to their implementation. Current examples include [`docker/chromium/README.md`](../docker/chromium/README.md) and [`docker/webui/README.md`](../docker/webui/README.md). These documents should describe the component as it exists in the current source and link back to the central operational guides.
+Subsystems maintain focused READMEs next to their implementation. Examples include:
+- [Buildroot external tree](../buildroot-external/README.md)
+- [Host scripts](../scripts/README.md)
+- [Docker components](../docker/README.md)
+- [Application Bundles](../artifacts/ravios-apps/README.md)
+- [Chromium Bundle](../artifacts/ravios-apps/chromium/README.md)
+- [Ollama Bundle](../artifacts/ravios-apps/ollama/README.md)
+- [Host developer tools](../tools/README.md)
+
+Read the local `AGENTS.md` when present. Local instructions add scope-specific constraints; they do not replace the root rules.
 
 ## Documentation rules
 
 1. Describe implemented behavior in the present tense; label proposals and future work explicitly.
-2. Treat source code and the active Buildroot configuration as the implementation authority. If a document disagrees with them, fix the document or record a deliberate source change.
-3. Do not claim runtime validation from source inspection alone. Use separate labels for `implemented`, `source-inspected`, `build-verified`, `boot-verified` and `hardware-verified`.
-4. Update the current-state page and the relevant milestone when a user-visible capability or architecture boundary changes.
-5. `system-inventory.md` is generated. Do not edit it manually; run a successful build or invoke the Bash generator as described in the build guide.
-6. Keep abandoned proposals and old patch reports in `archive/` rather than mixing them with current operational guidance.
+2. Treat source code and active Buildroot configuration as the implementation authority.
+3. Do not claim runtime validation from source inspection or a successful build alone.
+4. Keep current project truth in central docs and development history in branch records.
+5. Update the current-state page only when implementation or evidence state materially changes.
+6. `system-inventory.md` is generated. Do not edit it manually.
+7. Keep superseded proposals and historical patch notes under `archive/`; do not silently discard useful history.
+8. Prefer canonical links over duplicated explanations.

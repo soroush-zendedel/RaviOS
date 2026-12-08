@@ -108,6 +108,8 @@ See [Application management](docs/operations/application-management.md) before c
 
 ## Documentation
 
+Before agent-assisted changes, read the repository [AGENTS.md](AGENTS.md). It provides a short reading map and links to the detailed development policies.
+
 - [Documentation index](docs/README.md)
 - [Current project state and milestone](docs/status/current-state.md)
 - [System architecture](docs/architecture/system-architecture.md)
@@ -115,6 +117,9 @@ See [Application management](docs/operations/application-management.md) before c
 - [Installation and storage](docs/operations/installation.md)
 - [Application Bundles and `ravi`](docs/operations/application-management.md)
 - [Development workflow](docs/development/workflow.md)
+- [Agent Development Standard](docs/development/agent-development-standard.md)
+- [Documentation Policy](docs/development/documentation-policy.md)
+- [Branch Development Workflow](docs/development/branch-workflow.md)
 - [Architecture decisions](docs/decisions/README.md)
 - [Generated system inventory](docs/system-inventory.md)
 
