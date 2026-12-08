@@ -1,20 +1,22 @@
-# docker/webui — ravios-webui
+# RaviOS Open WebUI image helper
 
-Thin packaging of the official Open WebUI image for offline use in RaviOS.
+This directory contains a Dockerfile and PowerShell helper for preparing an Open WebUI image. It is an image-preparation component, not by itself a complete installed RaviOS application Bundle.
 
 ## Files
 
 | File | Purpose |
-|------|---------|
-| `Dockerfile` | `FROM ghcr.io/open-webui/open-webui:main` + RaviOS labels |
-| `prepare-image.ps1` | Build/tag and `docker save` → `artifacts/ravios-webui/image/` |
+|---|---|
+| `Dockerfile` | Adds RaviOS packaging metadata to the upstream Open WebUI image |
+| `prepare-image.ps1` | Builds or exports the image to `artifacts/ravios-apps/webui/image/image.tar` |
 
-## Quick prepare
+## Prepare the image
 
 ```powershell
 .\docker\webui\prepare-image.ps1
-# or force a refresh:
+# Force a rebuild/export:
 .\docker\webui\prepare-image.ps1 -Force
 ```
 
-See `artifacts/ravios-webui/README.md` for runtime, networking and boot details.
+To make this image installable and manageable through `ravi`, a valid Bundle manifest must also exist at `artifacts/ravios-apps/webui/app.json`. The reviewed repository snapshot does not contain that manifest, so do not assume that preparing the image alone makes WebUI appear in `ravi list` or start automatically.
+
+For the Bundle contract and seed process, see [Application management](../../docs/operations/application-management.md).

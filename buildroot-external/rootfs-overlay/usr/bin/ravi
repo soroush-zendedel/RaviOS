@@ -2,7 +2,7 @@
 # RaviOS Application Manager (CLI + Runtime)
 #
 # Manifest-driven application execution as specified in
-# docs/development/application-manifast.md.
+# docs/operations/application-management.md.
 #
 # Design goals:
 #   - Zero per-application shell launch scripts.

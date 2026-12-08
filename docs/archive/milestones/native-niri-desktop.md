@@ -149,7 +149,7 @@ Build inventory at the time of the final build:
 
 The first successful launch of the native Niri desktop was verified in RaviOS running under VMware. The screenshot below records this initial graphical session, with the Foot terminal running inside the Niri Wayland environment.
 
-![First successful native Niri desktop launch](assets/native-niri-desktop-first-run.png)
+![First successful native Niri desktop launch](../../milestones/assets/native-niri-desktop-first-run.png)
 
 *First successful native Niri desktop launch on RaviOS.*
 

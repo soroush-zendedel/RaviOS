@@ -1,21 +1,63 @@
-# Chromium + Foot co-start
+# Chromium Bundle smoke test
 
-## Boot flow
+These steps validate the current Bundle-based flow. They do not replace a security review or hardware-specific GPU testing.
 
-1. S60 dockerd
-2. S70 ravios-chromium-image  -> docker load if needed (first boot only, before desktop)
-3. S90 ravios-session -> Niri
-4. session.d/05-chromium.sh  -> docker run (fast; image already local)
-5. session.d/10-foot.sh      -> foot
+## 1. Prepare the Bundle
 
-First boot: longer at boot (load tar), desktop should show Foot and Chromium close together.
-Later boots: no load; only container start.
-
-## Build
+On the build host, ensure `artifacts/ravios-apps/chromium/app.json` exists and prepare the optional offline image archive:
 
 ```powershell
-.\build.ps1 -Target VMware -DockerData Create -DiskSize 8G
+.\docker\chromium\prepare-image.ps1
 ```
 
-prepare-image runs automatically from build.ps1 and writes `artifacts/ravios-chromium/image/ravios-chromium.tar`.
-The Buildroot `post-build.sh` hook copies that artifact into `/usr/share/ravios/docker-images/` in the target rootfs. Verify the tar exists in both locations after a successful build.
+Or on Linux:
+
+```sh
+./docker/chromium/build.sh
+```
+
+Confirm the archive exists at `artifacts/ravios-apps/chromium/image/image.tar`.
+
+## 2. Build and package
+
+```bash
+./build.sh
+./scripts/package-install-payload.sh
+./scripts/validate-install-payload.sh artifacts/install-payload-<timestamp>
+```
+
+Confirm the payload contains the Chromium Bundle under its Docker Data seed tree. The app image archive belongs to Docker Data, not the RootFS image.
+
+## 3. On the installed RaviOS system
+
+After boot, confirm Docker Data is mounted and Docker is available:
+
+```bash
+mount | grep ' /var/lib/docker '
+docker info
+ravi status chromium
+```
+
+Start Chromium:
+
+```bash
+chromium
+```
+
+or:
+
+```bash
+ravi start chromium
+```
+
+## 4. Verify expected behavior
+
+- The `chromium` CLI resolves to the Chromium Bundle.
+- The container starts without requiring the browser image to be stored in RootFS.
+- The window appears in the active host Wayland/Niri session.
+- Input, scrolling, audio and GPU acceleration are tested independently.
+- Downloads are written to `/data/Downloads` inside the container and appear under `/Downloads` on the host.
+- Profile and cache data persist across container restarts because they use `ravios-data-chromium`.
+- `ravi logs chromium` provides container logs for diagnosis.
+
+The current manifest has `autostart: false`; Chromium is not expected to launch automatically at login.

@@ -4,8 +4,8 @@ set -eu
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 ROOT_DIR=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
 IMAGE_NAME="ravios-chromium:latest"
-ARTIFACT_DIR="$ROOT_DIR/artifacts/ravios-chromium/image"
-IMAGE_TAR="$ARTIFACT_DIR/ravios-chromium.tar"
+ARTIFACT_DIR="$ROOT_DIR/artifacts/ravios-apps/chromium/image"
+IMAGE_TAR="$ARTIFACT_DIR/image.tar"
 
 cd "$ROOT_DIR"
 
@@ -24,4 +24,4 @@ echo "Image size:"
 docker images "$IMAGE_NAME" --format "table {{.Repository}}\t{{.Tag}}\t{{.Size}}"
 echo "Tar size: $(du -h "$IMAGE_TAR" | cut -f1)"
 echo
-echo "Done. The Buildroot post-build hook copies this artifact into the target rootfs."
+echo "Done. Include this Bundle archive in the install payload with scripts/package-install-payload.sh."

@@ -6,15 +6,15 @@
 
 | Property | Value |
 |---|---|
-| Build ID | 20261202-185045-19288 |
-| Generated | 2026-12-02 18:54:07 +03:30 |
+| Build ID | 20261209-023412-5603 |
+| Generated | 2026-12-09 02:34:41 +0330 |
 | Hostname | ravios |
 | Buildroot | 2026.08.2 |
 | Linux Kernel | 7.3.3 |
 | BusyBox | 1.38.0 |
 | Docker Engine | 28.5.2 |
-| Docker Data mode | Create |
-| Requested disk size | 8G |
+| Docker Data mode | None |
+| Requested disk size | Automatic |
 | RootFS configured size | 1333M |
 
 ## Platform Summary
@@ -24,11 +24,11 @@
 | Docker Engine | y |
 | Docker CLI | y |
 | Kernel User Namespaces | y |
-| Installed Target packages | 108 |
+| Installed Target packages | 109 |
 | BusyBox applet links | 262 |
-| Standalone executable files | 250 |
+| Standalone executable files | 253 |
 | Non-BusyBox symbolic links | 40 |
-| Active Kernel options (=y or =m) | 1343 |
+| Active Kernel options (`=y` or `=m`) | 1345 |
 
 ## Important Notes
 
@@ -167,6 +167,7 @@
 | Package | Version |
 |---|---|
 | e2fsprogs | 1.47.4 |
+| grub2 | 2.14 |
 | kmod | 34.2 |
 | util-linux | 2.41.5 |
 
@@ -190,165 +191,125 @@ These entries are installed symbolic links pointing to the BusyBox executable.
 
 | Applet | Installed path |
 |---|---|
+| addgroup | `/usr/sbin/addgroup` |
+| adduser | `/usr/sbin/adduser` |
 | arch | `/bin/arch` |
-| ash | `/bin/ash` |
-| base32 | `/bin/base32` |
-| base64 | `/bin/base64` |
-| cat | `/bin/cat` |
-| chgrp | `/bin/chgrp` |
-| chmod | `/bin/chmod` |
-| chown | `/bin/chown` |
-| cp | `/bin/cp` |
-| cpio | `/bin/cpio` |
-| date | `/bin/date` |
-| dd | `/bin/dd` |
-| df | `/bin/df` |
-| dnsdomainname | `/bin/dnsdomainname` |
-| dumpkmap | `/bin/dumpkmap` |
-| echo | `/bin/echo` |
-| egrep | `/bin/egrep` |
-| false | `/bin/false` |
-| fdflush | `/bin/fdflush` |
-| fgrep | `/bin/fgrep` |
-| getopt | `/bin/getopt` |
-| grep | `/bin/grep` |
-| gunzip | `/bin/gunzip` |
-| gzip | `/bin/gzip` |
-| hostname | `/bin/hostname` |
-| kill | `/bin/kill` |
-| link | `/bin/link` |
-| linux32 | `/bin/linux32` |
-| linux64 | `/bin/linux64` |
-| ln | `/bin/ln` |
-| login | `/bin/login` |
-| ls | `/bin/ls` |
-| mkdir | `/bin/mkdir` |
-| mknod | `/bin/mknod` |
-| mktemp | `/bin/mktemp` |
-| more | `/bin/more` |
-| mt | `/bin/mt` |
-| mv | `/bin/mv` |
-| netstat | `/bin/netstat` |
-| nice | `/bin/nice` |
-| nuke | `/bin/nuke` |
-| pidof | `/bin/pidof` |
-| ping | `/bin/ping` |
-| pipe_progress | `/bin/pipe_progress` |
-| printenv | `/bin/printenv` |
-| ps | `/bin/ps` |
-| pwd | `/bin/pwd` |
-| resume | `/bin/resume` |
-| rm | `/bin/rm` |
-| rmdir | `/bin/rmdir` |
-| run-parts | `/bin/run-parts` |
-| sed | `/bin/sed` |
-| setarch | `/bin/setarch` |
-| setpriv | `/bin/setpriv` |
-| setserial | `/bin/setserial` |
-| sh | `/bin/sh` |
-| sleep | `/bin/sleep` |
-| stty | `/bin/stty` |
-| su | `/bin/su` |
-| sync | `/bin/sync` |
-| tar | `/bin/tar` |
-| touch | `/bin/touch` |
-| true | `/bin/true` |
-| uname | `/bin/uname` |
-| usleep | `/bin/usleep` |
-| vi | `/bin/vi` |
-| vmstat | `/bin/vmstat` |
-| watch | `/bin/watch` |
-| zcat | `/bin/zcat` |
-| linuxrc | `/linuxrc` |
+| arping | `/usr/sbin/arping` |
 | arp | `/sbin/arp` |
-| devmem | `/sbin/devmem` |
-| freeramdisk | `/sbin/freeramdisk` |
-| getty | `/sbin/getty` |
-| halt | `/sbin/halt` |
-| hdparm | `/sbin/hdparm` |
-| hwclock | `/sbin/hwclock` |
-| ifconfig | `/sbin/ifconfig` |
-| ifdown | `/sbin/ifdown` |
-| ifup | `/sbin/ifup` |
-| init | `/sbin/init` |
-| insmod | `/sbin/insmod` |
-| ip | `/sbin/ip` |
-| ipaddr | `/sbin/ipaddr` |
-| iplink | `/sbin/iplink` |
-| ipneigh | `/sbin/ipneigh` |
-| iproute | `/sbin/iproute` |
-| iprule | `/sbin/iprule` |
-| iptunnel | `/sbin/iptunnel` |
-| klogd | `/sbin/klogd` |
-| loadkmap | `/sbin/loadkmap` |
-| losetup | `/sbin/losetup` |
-| lsmod | `/sbin/lsmod` |
-| makedevs | `/sbin/makedevs` |
-| mdev | `/sbin/mdev` |
-| mkdosfs | `/sbin/mkdosfs` |
-| modprobe | `/sbin/modprobe` |
-| nameif | `/sbin/nameif` |
-| poweroff | `/sbin/poweroff` |
-| reboot | `/sbin/reboot` |
-| rmmod | `/sbin/rmmod` |
-| route | `/sbin/route` |
-| run-init | `/sbin/run-init` |
-| runlevel | `/sbin/runlevel` |
-| setconsole | `/sbin/setconsole` |
-| start-stop-daemon | `/sbin/start-stop-daemon` |
-| sulogin | `/sbin/sulogin` |
-| switch_root | `/sbin/switch_root` |
-| sysctl | `/sbin/sysctl` |
-| syslogd | `/sbin/syslogd` |
-| udhcpc | `/sbin/udhcpc` |
-| uevent | `/sbin/uevent` |
-| vconfig | `/sbin/vconfig` |
-| watchdog | `/sbin/watchdog` |
-| [ | `/usr/bin/[` |
-| [[ | `/usr/bin/[[` |
 | ar | `/usr/bin/ar` |
 | ascii | `/usr/bin/ascii` |
+| ash | `/bin/ash` |
 | awk | `/usr/bin/awk` |
+| base32 | `/bin/base32` |
+| base64 | `/bin/base64` |
 | basename | `/usr/bin/basename` |
 | bc | `/usr/bin/bc` |
 | bunzip2 | `/usr/bin/bunzip2` |
 | bzcat | `/usr/bin/bzcat` |
+| cat | `/bin/cat` |
+| chgrp | `/bin/chgrp` |
+| chmod | `/bin/chmod` |
+| chown | `/bin/chown` |
+| chroot | `/usr/sbin/chroot` |
 | chrt | `/usr/bin/chrt` |
 | chvt | `/usr/bin/chvt` |
 | cksum | `/usr/bin/cksum` |
 | clear | `/usr/bin/clear` |
 | cmp | `/usr/bin/cmp` |
+| cp | `/bin/cp` |
+| cpio | `/bin/cpio` |
 | crc32 | `/usr/bin/crc32` |
+| crond | `/usr/sbin/crond` |
 | crontab | `/usr/bin/crontab` |
 | cut | `/usr/bin/cut` |
+| date | `/bin/date` |
 | dc | `/usr/bin/dc` |
+| dd | `/bin/dd` |
 | deallocvt | `/usr/bin/deallocvt` |
+| delgroup | `/usr/sbin/delgroup` |
+| deluser | `/usr/sbin/deluser` |
+| devmem | `/sbin/devmem` |
+| df | `/bin/df` |
 | diff | `/usr/bin/diff` |
 | dirname | `/usr/bin/dirname` |
+| dnsdomainname | `/bin/dnsdomainname` |
+| dnsd | `/usr/sbin/dnsd` |
 | dos2unix | `/usr/bin/dos2unix` |
+| dumpkmap | `/bin/dumpkmap` |
 | du | `/usr/bin/du` |
+| echo | `/bin/echo` |
+| egrep | `/bin/egrep` |
 | eject | `/usr/bin/eject` |
 | env | `/usr/bin/env` |
+| ether-wake | `/usr/sbin/ether-wake` |
 | expr | `/usr/bin/expr` |
 | factor | `/usr/bin/factor` |
 | fallocate | `/usr/bin/fallocate` |
+| false | `/bin/false` |
+| fbset | `/usr/sbin/fbset` |
+| fdflush | `/bin/fdflush` |
+| fdformat | `/usr/sbin/fdformat` |
+| fgrep | `/bin/fgrep` |
 | find | `/usr/bin/find` |
 | fold | `/usr/bin/fold` |
+| freeramdisk | `/sbin/freeramdisk` |
 | free | `/usr/bin/free` |
+| fsfreeze | `/usr/sbin/fsfreeze` |
 | fuser | `/usr/bin/fuser` |
 | getfattr | `/usr/bin/getfattr` |
+| getopt | `/bin/getopt` |
+| getty | `/sbin/getty` |
+| grep | `/bin/grep` |
+| gunzip | `/bin/gunzip` |
+| gzip | `/bin/gzip` |
+| halt | `/sbin/halt` |
+| hdparm | `/sbin/hdparm` |
 | head | `/usr/bin/head` |
 | hexedit | `/usr/bin/hexedit` |
 | hostid | `/usr/bin/hostid` |
+| hostname | `/bin/hostname` |
+| hwclock | `/sbin/hwclock` |
+| i2cdetect | `/usr/sbin/i2cdetect` |
+| i2cdump | `/usr/sbin/i2cdump` |
+| i2cget | `/usr/sbin/i2cget` |
+| i2cset | `/usr/sbin/i2cset` |
+| i2ctransfer | `/usr/sbin/i2ctransfer` |
 | id | `/usr/bin/id` |
+| ifconfig | `/sbin/ifconfig` |
+| ifdown | `/sbin/ifdown` |
+| ifup | `/sbin/ifup` |
+| inetd | `/usr/sbin/inetd` |
+| init | `/sbin/init` |
+| insmod | `/sbin/insmod` |
 | install | `/usr/bin/install` |
+| ipaddr | `/sbin/ipaddr` |
 | ipcrm | `/usr/bin/ipcrm` |
 | ipcs | `/usr/bin/ipcs` |
+| iplink | `/sbin/iplink` |
+| ipneigh | `/sbin/ipneigh` |
+| iproute | `/sbin/iproute` |
+| iprule | `/sbin/iprule` |
+| ip | `/sbin/ip` |
+| iptunnel | `/sbin/iptunnel` |
+| killall5 | `/usr/sbin/killall5` |
 | killall | `/usr/bin/killall` |
+| kill | `/bin/kill` |
+| klogd | `/sbin/klogd` |
 | last | `/usr/bin/last` |
+| link | `/bin/link` |
+| linux32 | `/bin/linux32` |
+| linux64 | `/bin/linux64` |
+| linuxrc | `/linuxrc` |
+| ln | `/bin/ln` |
+| loadfont | `/usr/sbin/loadfont` |
+| loadkmap | `/sbin/loadkmap` |
 | logger | `/usr/bin/logger` |
+| login | `/bin/login` |
 | logname | `/usr/bin/logname` |
+| losetup | `/sbin/losetup` |
+| ls | `/bin/ls` |
 | lsblk | `/usr/bin/lsblk` |
+| lsmod | `/sbin/lsmod` |
 | lsof | `/usr/bin/lsof` |
 | lspci | `/usr/bin/lspci` |
 | lsscsi | `/usr/bin/lsscsi` |
@@ -356,53 +317,111 @@ These entries are installed symbolic links pointing to the BusyBox executable.
 | lzcat | `/usr/bin/lzcat` |
 | lzma | `/usr/bin/lzma` |
 | lzopcat | `/usr/bin/lzopcat` |
+| makedevs | `/sbin/makedevs` |
 | md5sum | `/usr/bin/md5sum` |
+| mdev | `/sbin/mdev` |
 | mesg | `/usr/bin/mesg` |
 | microcom | `/usr/bin/microcom` |
+| mim | `/usr/sbin/mim` |
+| mkdir | `/bin/mkdir` |
+| mkdosfs | `/sbin/mkdosfs` |
 | mkfifo | `/usr/bin/mkfifo` |
+| mknod | `/bin/mknod` |
 | mkpasswd | `/usr/bin/mkpasswd` |
+| mktemp | `/bin/mktemp` |
+| modprobe | `/sbin/modprobe` |
+| more | `/bin/more` |
+| mt | `/bin/mt` |
+| mv | `/bin/mv` |
+| nameif | `/sbin/nameif` |
+| netstat | `/bin/netstat` |
+| nice | `/bin/nice` |
 | nl | `/usr/bin/nl` |
 | nohup | `/usr/bin/nohup` |
+| nologin | `/usr/sbin/nologin` |
 | nproc | `/usr/bin/nproc` |
 | nslookup | `/usr/bin/nslookup` |
+| nuke | `/bin/nuke` |
 | od | `/usr/bin/od` |
 | openvt | `/usr/bin/openvt` |
+| partprobe | `/usr/sbin/partprobe` |
 | passwd | `/usr/bin/passwd` |
 | paste | `/usr/bin/paste` |
 | patch | `/usr/bin/patch` |
+| pidof | `/bin/pidof` |
+| ping | `/bin/ping` |
+| pipe_progress | `/bin/pipe_progress` |
+| poweroff | `/sbin/poweroff` |
+| printenv | `/bin/printenv` |
 | printf | `/usr/bin/printf` |
+| ps | `/bin/ps` |
+| pwd | `/bin/pwd` |
+| rdate | `/usr/sbin/rdate` |
 | readlink | `/usr/bin/readlink` |
 | realpath | `/usr/bin/realpath` |
+| reboot | `/sbin/reboot` |
 | reset | `/usr/bin/reset` |
 | resize | `/usr/bin/resize` |
+| resume | `/bin/resume` |
+| rm | `/bin/rm` |
+| rmdir | `/bin/rmdir` |
+| rmmod | `/sbin/rmmod` |
+| route | `/sbin/route` |
+| run-init | `/sbin/run-init` |
+| runlevel | `/sbin/runlevel` |
+| run-parts | `/bin/run-parts` |
+| sed | `/bin/sed` |
+| seedrng | `/usr/sbin/seedrng` |
 | seq | `/usr/bin/seq` |
+| setarch | `/bin/setarch` |
+| setconsole | `/sbin/setconsole` |
 | setfattr | `/usr/bin/setfattr` |
 | setkeycodes | `/usr/bin/setkeycodes` |
+| setlogcons | `/usr/sbin/setlogcons` |
+| setpriv | `/bin/setpriv` |
+| setserial | `/bin/setserial` |
 | sha1sum | `/usr/bin/sha1sum` |
 | sha256sum | `/usr/bin/sha256sum` |
 | sha384sum | `/usr/bin/sha384sum` |
 | sha3sum | `/usr/bin/sha3sum` |
 | sha512sum | `/usr/bin/sha512sum` |
+| sh | `/bin/sh` |
 | shred | `/usr/bin/shred` |
+| sleep | `/bin/sleep` |
 | sort | `/usr/bin/sort` |
 | ssl_server | `/usr/bin/ssl_server` |
+| start-stop-daemon | `/sbin/start-stop-daemon` |
 | strings | `/usr/bin/strings` |
+| stty | `/bin/stty` |
+| su | `/bin/su` |
+| sulogin | `/sbin/sulogin` |
 | svc | `/usr/bin/svc` |
 | svok | `/usr/bin/svok` |
+| switch_root | `/sbin/switch_root` |
+| sync | `/bin/sync` |
+| sysctl | `/sbin/sysctl` |
+| syslogd | `/sbin/syslogd` |
 | tail | `/usr/bin/tail` |
+| tar | `/bin/tar` |
 | tee | `/usr/bin/tee` |
 | telnet | `/usr/bin/telnet` |
 | test | `/usr/bin/test` |
 | tftp | `/usr/bin/tftp` |
 | time | `/usr/bin/time` |
 | top | `/usr/bin/top` |
-| tr | `/usr/bin/tr` |
+| touch | `/bin/touch` |
 | traceroute | `/usr/bin/traceroute` |
 | tree | `/usr/bin/tree` |
+| true | `/bin/true` |
 | truncate | `/usr/bin/truncate` |
-| ts | `/usr/bin/ts` |
+| tr | `/usr/bin/tr` |
 | tsort | `/usr/bin/tsort` |
+| ts | `/usr/bin/ts` |
 | tty | `/usr/bin/tty` |
+| ubirename | `/usr/sbin/ubirename` |
+| udhcpc | `/sbin/udhcpc` |
+| uevent | `/sbin/uevent` |
+| uname | `/bin/uname` |
 | uniq | `/usr/bin/uniq` |
 | unix2dos | `/usr/bin/unix2dos` |
 | unlink | `/usr/bin/unlink` |
@@ -411,47 +430,29 @@ These entries are installed symbolic links pointing to the BusyBox executable.
 | unxz | `/usr/bin/unxz` |
 | unzip | `/usr/bin/unzip` |
 | uptime | `/usr/bin/uptime` |
+| usleep | `/bin/usleep` |
+| [[ | `/usr/bin/[[` |
+| [ | `/usr/bin/[` |
 | uudecode | `/usr/bin/uudecode` |
 | uuencode | `/usr/bin/uuencode` |
+| vconfig | `/sbin/vconfig` |
+| vi | `/bin/vi` |
 | vlock | `/usr/bin/vlock` |
-| w | `/usr/bin/w` |
+| vmstat | `/bin/vmstat` |
+| watch | `/bin/watch` |
+| watchdog | `/sbin/watchdog` |
 | wc | `/usr/bin/wc` |
 | wget | `/usr/bin/wget` |
 | which | `/usr/bin/which` |
-| who | `/usr/bin/who` |
 | whoami | `/usr/bin/whoami` |
+| who | `/usr/bin/who` |
+| w | `/usr/bin/w` |
 | xargs | `/usr/bin/xargs` |
 | xxd | `/usr/bin/xxd` |
-| xz | `/usr/bin/xz` |
 | xzcat | `/usr/bin/xzcat` |
+| xz | `/usr/bin/xz` |
 | yes | `/usr/bin/yes` |
-| addgroup | `/usr/sbin/addgroup` |
-| adduser | `/usr/sbin/adduser` |
-| arping | `/usr/sbin/arping` |
-| chroot | `/usr/sbin/chroot` |
-| crond | `/usr/sbin/crond` |
-| delgroup | `/usr/sbin/delgroup` |
-| deluser | `/usr/sbin/deluser` |
-| dnsd | `/usr/sbin/dnsd` |
-| ether-wake | `/usr/sbin/ether-wake` |
-| fbset | `/usr/sbin/fbset` |
-| fdformat | `/usr/sbin/fdformat` |
-| fsfreeze | `/usr/sbin/fsfreeze` |
-| i2cdetect | `/usr/sbin/i2cdetect` |
-| i2cdump | `/usr/sbin/i2cdump` |
-| i2cget | `/usr/sbin/i2cget` |
-| i2cset | `/usr/sbin/i2cset` |
-| i2ctransfer | `/usr/sbin/i2ctransfer` |
-| inetd | `/usr/sbin/inetd` |
-| killall5 | `/usr/sbin/killall5` |
-| loadfont | `/usr/sbin/loadfont` |
-| mim | `/usr/sbin/mim` |
-| nologin | `/usr/sbin/nologin` |
-| partprobe | `/usr/sbin/partprobe` |
-| rdate | `/usr/sbin/rdate` |
-| seedrng | `/usr/sbin/seedrng` |
-| setlogcons | `/usr/sbin/setlogcons` |
-| ubirename | `/usr/sbin/ubirename` |
+| zcat | `/bin/zcat` |
 
 ## Standalone Executable Files
 
@@ -658,6 +659,7 @@ Regular executable files found in the standard command directories.
 - `/usr/bin/pw-profiler`
 - `/usr/bin/pw-reserve`
 - `/usr/bin/ravi`
+- `/usr/bin/ravios`
 - `/usr/bin/ravios-session`
 - `/usr/bin/renice`
 - `/usr/bin/rev`
@@ -680,6 +682,7 @@ Regular executable files found in the standard command directories.
 - `/usr/bin/starship`
 - `/usr/bin/touchpad-edge-detector`
 - `/usr/bin/udevadm`
+- `/usr/bin/unshare`
 - `/usr/bin/uuidgen`
 - `/usr/bin/uuidparse`
 - `/usr/bin/wayland-scanner`
@@ -702,6 +705,7 @@ Regular executable files found in the standard command directories.
 - `/usr/sbin/kacpimon`
 - `/usr/sbin/ldattach`
 - `/usr/sbin/mount.fuse3`
+- `/usr/sbin/ravios`
 - `/usr/sbin/ravios-docker-data`
 - `/usr/sbin/readprofile`
 - `/usr/sbin/rtcwake`
@@ -757,39 +761,39 @@ Installed symbolic links in the standard command directories that do not point t
 
 ## Enabled Kernel Configuration Options
 
-The following list contains all enabled built-in (=y) and modular (=m) options in the final Kernel configuration.
+The following list contains all enabled built-in (`=y`) and modular (`=m`) options in the final Kernel configuration.
 
 ### Console and Serial
 
 ```text
 CONFIG_CONSOLE_TRANSLATIONS=y
-CONFIG_SERIAL_8250=y
 CONFIG_SERIAL_8250_CONSOLE=y
 CONFIG_SERIAL_8250_DWLIB=y
 CONFIG_SERIAL_8250_EXAR=y
 CONFIG_SERIAL_8250_LPSS=y
 CONFIG_SERIAL_8250_MID=y
 CONFIG_SERIAL_8250_MOXA_PCIE=y
-CONFIG_SERIAL_8250_PCI=y
 CONFIG_SERIAL_8250_PCILIB=y
+CONFIG_SERIAL_8250_PCI=y
 CONFIG_SERIAL_8250_PERICOM=y
 CONFIG_SERIAL_8250_PNP=y
-CONFIG_SERIAL_CORE=y
+CONFIG_SERIAL_8250=y
 CONFIG_SERIAL_CORE_CONSOLE=y
+CONFIG_SERIAL_CORE=y
 CONFIG_SERIAL_EARLYCON=y
 CONFIG_TTY=y
-CONFIG_VT=y
-CONFIG_VT_CONSOLE=y
 CONFIG_VT_CONSOLE_SLEEP=y
+CONFIG_VT_CONSOLE=y
 CONFIG_VT_HW_CONSOLE_BINDING=y
+CONFIG_VT=y
 ```
 
 ### Containers, Isolation and Security
 
 ```text
-CONFIG_BPF=y
 CONFIG_BPF_SYSCALL=y
 CONFIG_BPF_UNPRIV_DEFAULT_OFF=y
+CONFIG_BPF=y
 CONFIG_CGROUP_BPF=y
 CONFIG_CGROUP_CPUACCT=y
 CONFIG_CGROUP_DEVICE=y
@@ -800,8 +804,8 @@ CONFIG_IPC_NS=y
 CONFIG_NAMESPACES=y
 CONFIG_NET_NS=y
 CONFIG_PID_NS=y
-CONFIG_SECCOMP=y
 CONFIG_SECCOMP_FILTER=y
+CONFIG_SECCOMP=y
 CONFIG_SECURITY=y
 CONFIG_SECURITY_YAMA=y
 CONFIG_USER_NS=y
@@ -813,82 +817,81 @@ CONFIG_UTS_NS=y
 ```text
 CONFIG_ASYMMETRIC_KEY_TYPE=y
 CONFIG_ASYMMETRIC_PUBLIC_KEY_SUBTYPE=y
-CONFIG_CRYPTO=y
-CONFIG_CRYPTO_AEAD=m
 CONFIG_CRYPTO_AEAD2=m
+CONFIG_CRYPTO_AEAD=m
 CONFIG_CRYPTO_AES=m
-CONFIG_CRYPTO_AKCIPHER=y
 CONFIG_CRYPTO_AKCIPHER2=y
-CONFIG_CRYPTO_ALGAPI=y
+CONFIG_CRYPTO_AKCIPHER=y
 CONFIG_CRYPTO_ALGAPI2=y
+CONFIG_CRYPTO_ALGAPI=y
 CONFIG_CRYPTO_CCM=m
 CONFIG_CRYPTO_CTR=m
 CONFIG_CRYPTO_ECB=m
 CONFIG_CRYPTO_GCM=m
-CONFIG_CRYPTO_HASH=y
-CONFIG_CRYPTO_HASH_INFO=y
 CONFIG_CRYPTO_HASH2=y
+CONFIG_CRYPTO_HASH_INFO=y
+CONFIG_CRYPTO_HASH=y
 CONFIG_CRYPTO_HW=y
-CONFIG_CRYPTO_LIB_AES=m
 CONFIG_CRYPTO_LIB_AES_ARCH=y
 CONFIG_CRYPTO_LIB_AES_CBC_MACS=m
 CONFIG_CRYPTO_LIB_AES_CCM=m
 CONFIG_CRYPTO_LIB_AES_CTR=m
 CONFIG_CRYPTO_LIB_AES_ECB=m
 CONFIG_CRYPTO_LIB_AES_GCM=m
+CONFIG_CRYPTO_LIB_AES=m
 CONFIG_CRYPTO_LIB_ARC4=m
 CONFIG_CRYPTO_LIB_BLAKE2S_ARCH=y
-CONFIG_CRYPTO_LIB_GF128HASH=m
 CONFIG_CRYPTO_LIB_GF128HASH_ARCH=y
-CONFIG_CRYPTO_LIB_SHA1=y
+CONFIG_CRYPTO_LIB_GF128HASH=m
 CONFIG_CRYPTO_LIB_SHA1_ARCH=y
-CONFIG_CRYPTO_LIB_SHA256=y
+CONFIG_CRYPTO_LIB_SHA1=y
 CONFIG_CRYPTO_LIB_SHA256_ARCH=y
+CONFIG_CRYPTO_LIB_SHA256=y
 CONFIG_CRYPTO_LIB_UTILS=y
-CONFIG_CRYPTO_MANAGER=y
 CONFIG_CRYPTO_MANAGER2=y
+CONFIG_CRYPTO_MANAGER=y
 CONFIG_CRYPTO_RSA=y
 CONFIG_CRYPTO_SHA256=m
-CONFIG_CRYPTO_SIG=y
 CONFIG_CRYPTO_SIG2=y
-CONFIG_CRYPTO_SKCIPHER=m
+CONFIG_CRYPTO_SIG=y
 CONFIG_CRYPTO_SKCIPHER2=m
+CONFIG_CRYPTO_SKCIPHER=m
+CONFIG_CRYPTO=y
 CONFIG_KEYS=y
 ```
 
 ### Filesystems
 
 ```text
-CONFIG_EXT4_FS=y
 CONFIG_EXT4_FS_SECURITY=y
+CONFIG_EXT4_FS=y
 CONFIG_EXT4_USE_FOR_EXT2=y
 CONFIG_FUSE_FS=y
 CONFIG_FUSE_IO_URING=y
 CONFIG_FUSE_PASSTHROUGH=y
-CONFIG_OVERLAY_FS=y
 CONFIG_OVERLAY_FS_REDIRECT_ALWAYS_FOLLOW=y
-CONFIG_SQUASHFS=y
+CONFIG_OVERLAY_FS=y
 CONFIG_SQUASHFS_COMPILE_DECOMP_SINGLE=y
 CONFIG_SQUASHFS_DECOMP_SINGLE=y
 CONFIG_SQUASHFS_FILE_CACHE=y
+CONFIG_SQUASHFS=y
 CONFIG_SQUASHFS_ZLIB=y
-CONFIG_TMPFS=y
 CONFIG_TMPFS_POSIX_ACL=y
 CONFIG_TMPFS_XATTR=y
+CONFIG_TMPFS=y
 ```
 
 ### Graphics and Audio
 
 ```text
-CONFIG_DRM=y
 CONFIG_DRM_BOCHS=y
 CONFIG_DRM_BRIDGE=y
 CONFIG_DRM_BUDDY=y
-CONFIG_DRM_CLIENT=y
 CONFIG_DRM_CLIENT_DEFAULT_FBDEV=y
 CONFIG_DRM_CLIENT_LIB=y
 CONFIG_DRM_CLIENT_SELECTION=y
 CONFIG_DRM_CLIENT_SETUP=y
+CONFIG_DRM_CLIENT=y
 CONFIG_DRM_DISPLAY_DP_HELPER=y
 CONFIG_DRM_DISPLAY_DSC_HELPER=y
 CONFIG_DRM_DISPLAY_HDCP_HELPER=y
@@ -897,22 +900,22 @@ CONFIG_DRM_DISPLAY_HELPER=y
 CONFIG_DRM_EXEC=y
 CONFIG_DRM_FBDEV_EMULATION=y
 CONFIG_DRM_GEM_SHMEM_HELPER=y
-CONFIG_DRM_I915=y
 CONFIG_DRM_I915_CAPTURE_ERROR=y
 CONFIG_DRM_I915_COMPRESS_ERROR=y
 CONFIG_DRM_I915_USERPTR=y
+CONFIG_DRM_I915=y
 CONFIG_DRM_KMS_HELPER=y
 CONFIG_DRM_MIPI_DSI=y
-CONFIG_DRM_PANEL=y
 CONFIG_DRM_PANEL_BRIDGE=y
 CONFIG_DRM_PANEL_ORIENTATION_QUIRKS=y
+CONFIG_DRM_PANEL=y
 CONFIG_DRM_QXL=y
-CONFIG_DRM_TTM=y
 CONFIG_DRM_TTM_HELPER=y
-CONFIG_DRM_VIRTIO_GPU=y
+CONFIG_DRM_TTM=y
 CONFIG_DRM_VIRTIO_GPU_KMS=y
+CONFIG_DRM_VIRTIO_GPU=y
 CONFIG_DRM_VMWGFX=y
-CONFIG_FB=y
+CONFIG_DRM=y
 CONFIG_FB_CFB_COPYAREA=y
 CONFIG_FB_CFB_FILLRECT=y
 CONFIG_FB_CFB_IMAGEBLIT=y
@@ -927,33 +930,34 @@ CONFIG_FB_SYS_COPYAREA=y
 CONFIG_FB_SYS_FILLRECT=y
 CONFIG_FB_SYS_IMAGEBLIT=y
 CONFIG_FB_SYSMEM_FOPS=y
-CONFIG_FB_SYSMEM_HELPERS=y
 CONFIG_FB_SYSMEM_HELPERS_DEFERRED=y
+CONFIG_FB_SYSMEM_HELPERS=y
 CONFIG_FB_VESA=y
-CONFIG_SND=y
+CONFIG_FB=y
 CONFIG_SND_CTL_FAST_LOOKUP=y
 CONFIG_SND_DMA_SGBUF=y
 CONFIG_SND_DRIVERS=y
-CONFIG_SND_HDA=y
 CONFIG_SND_HDA_COMPONENT=y
 CONFIG_SND_HDA_CORE=y
 CONFIG_SND_HDA_GENERIC=y
 CONFIG_SND_HDA_I915=y
 CONFIG_SND_HDA_INTEL=y
+CONFIG_SND_HDA=y
 CONFIG_SND_INTEL_DSP_CONFIG=y
 CONFIG_SND_INTEL_NHLT=y
 CONFIG_SND_INTEL_SOUNDWIRE_ACPI=y
-CONFIG_SND_JACK=y
 CONFIG_SND_JACK_INPUT_DEV=y
+CONFIG_SND_JACK=y
 CONFIG_SND_PCI=y
-CONFIG_SND_PCM=y
 CONFIG_SND_PCM_TIMER=y
+CONFIG_SND_PCM=y
 CONFIG_SND_PROC_FS=y
 CONFIG_SND_TIMER=y
 CONFIG_SND_USB=y
 CONFIG_SND_VERBOSE_PROCFS=y
 CONFIG_SND_VMASTER=y
 CONFIG_SND_X86=y
+CONFIG_SND=y
 CONFIG_SOUND=y
 CONFIG_VIDEO=y
 ```
@@ -961,7 +965,6 @@ CONFIG_VIDEO=y
 ### Hardware and Architecture
 
 ```text
-CONFIG_ACPI=y
 CONFIG_ACPI_AC=y
 CONFIG_ACPI_BATTERY=y
 CONFIG_ACPI_BUTTON=y
@@ -983,55 +986,55 @@ CONFIG_ACPI_NHLT=y
 CONFIG_ACPI_PCC=y
 CONFIG_ACPI_PLATFORM_PROFILE=y
 CONFIG_ACPI_PRMT=y
-CONFIG_ACPI_PROCESSOR=y
 CONFIG_ACPI_PROCESSOR_CSTATE=y
 CONFIG_ACPI_PROCESSOR_IDLE=y
+CONFIG_ACPI_PROCESSOR=y
 CONFIG_ACPI_REV_OVERRIDE_POSSIBLE=y
 CONFIG_ACPI_SLEEP=y
 CONFIG_ACPI_SPCR_TABLE=y
 CONFIG_ACPI_SYSTEM_POWER_STATES_SUPPORT=y
-CONFIG_ACPI_THERMAL=y
 CONFIG_ACPI_THERMAL_LIB=y
+CONFIG_ACPI_THERMAL=y
 CONFIG_ACPI_VIDEO=y
 CONFIG_ACPI_WMI=y
-CONFIG_CPU_FREQ=y
+CONFIG_ACPI=y
+CONFIG_CPUFREQ_ARCH_CUR_FREQ=y
 CONFIG_CPU_FREQ_DEFAULT_GOV_SCHEDUTIL=y
 CONFIG_CPU_FREQ_GOV_ATTR_SET=y
 CONFIG_CPU_FREQ_GOV_PERFORMANCE=y
 CONFIG_CPU_FREQ_GOV_SCHEDUTIL=y
-CONFIG_CPU_IDLE=y
+CONFIG_CPU_FREQ=y
 CONFIG_CPU_IDLE_GOV_HALTPOLL=y
 CONFIG_CPU_IDLE_GOV_LADDER=y
+CONFIG_CPU_IDLE=y
 CONFIG_CPU_ISOLATION=y
 CONFIG_CPU_MITIGATIONS=y
 CONFIG_CPU_RMAP=y
+CONFIG_CPUSETS=y
 CONFIG_CPU_SUP_AMD=y
 CONFIG_CPU_SUP_CENTAUR=y
 CONFIG_CPU_SUP_HYGON=y
 CONFIG_CPU_SUP_INTEL=y
 CONFIG_CPU_SUP_ZHAOXIN=y
-CONFIG_CPUFREQ_ARCH_CUR_FREQ=y
-CONFIG_CPUSETS=y
-CONFIG_EFI=y
 CONFIG_EFI_EARLYCON=y
 CONFIG_EFI_ESRT=y
 CONFIG_EFI_PARTITION=y
 CONFIG_EFI_RUNTIME_WRAPPERS=y
 CONFIG_EFIVAR_FS=m
+CONFIG_EFI=y
 CONFIG_HYPERVISOR_GUEST=y
-CONFIG_PARAVIRT=y
 CONFIG_PARAVIRT_CLOCK=y
-CONFIG_PCI=y
+CONFIG_PARAVIRT=y
 CONFIG_PCI_DIRECT=y
 CONFIG_PCI_DOMAINS=y
+CONFIG_PCIEASPM_DEFAULT=y
+CONFIG_PCIEASPM=y
 CONFIG_PCI_LABEL=y
 CONFIG_PCI_LOCKLESS_CONFIG=y
 CONFIG_PCI_MMCONFIG=y
 CONFIG_PCI_QUIRKS=y
-CONFIG_PCIEASPM=y
-CONFIG_PCIEASPM_DEFAULT=y
+CONFIG_PCI=y
 CONFIG_SMP=y
-CONFIG_X86=y
 CONFIG_X86_16BIT=y
 CONFIG_X86_64=y
 CONFIG_X86_AMD_PSTATE=y
@@ -1064,10 +1067,10 @@ CONFIG_X86_IO_APIC=y
 CONFIG_X86_IOPL_IOPERM=y
 CONFIG_X86_KERNEL_IBT=y
 CONFIG_X86_LOCAL_APIC=y
-CONFIG_X86_MCE=y
 CONFIG_X86_MCE_AMD=y
 CONFIG_X86_MCE_INTEL=y
 CONFIG_X86_MCE_THRESHOLD=y
+CONFIG_X86_MCE=y
 CONFIG_X86_MPPARSE=y
 CONFIG_X86_NEED_RELOCS=y
 CONFIG_X86_PAT=y
@@ -1087,8 +1090,8 @@ CONFIG_X86_REQUIRED_FEATURE_PAE=y
 CONFIG_X86_REQUIRED_FEATURE_PGE=y
 CONFIG_X86_REQUIRED_FEATURE_PSE=y
 CONFIG_X86_REQUIRED_FEATURE_SYSFAST32=y
-CONFIG_X86_REQUIRED_FEATURE_XMM=y
 CONFIG_X86_REQUIRED_FEATURE_XMM2=y
+CONFIG_X86_REQUIRED_FEATURE_XMM=y
 CONFIG_X86_SUPPORTS_MEMORY_FAILURE=y
 CONFIG_X86_THERMAL_VECTOR=y
 CONFIG_X86_TSC=y
@@ -1097,39 +1100,52 @@ CONFIG_X86_VERBOSE_BOOTUP=y
 CONFIG_X86_VMX_FEATURE_NAMES=y
 CONFIG_X86_VSYSCALL_EMULATION=y
 CONFIG_X86_X2APIC=y
+CONFIG_X86=y
 ```
 
 ### Kernel Modules
 
 ```text
-CONFIG_MODULE_UNLOAD=y
-CONFIG_MODULES=y
 CONFIG_MODULES_TREE_LOOKUP=y
 CONFIG_MODULES_USE_ELF_RELA=y
+CONFIG_MODULES=y
+CONFIG_MODULE_UNLOAD=y
 ```
 
 ### Networking
 
 ```text
-CONFIG_BRIDGE=y
 CONFIG_BRIDGE_IGMP_SNOOPING=y
 CONFIG_BRIDGE_NETFILTER=y
+CONFIG_BRIDGE=y
 CONFIG_IP_NF_FILTER=y
-CONFIG_IP_NF_IPTABLES=y
 CONFIG_IP_NF_IPTABLES_LEGACY=y
+CONFIG_IP_NF_IPTABLES=y
 CONFIG_IP_NF_MANGLE=m
 CONFIG_IP_NF_NAT=y
 CONFIG_IP_NF_RAW=y
 CONFIG_IP_NF_TARGET_MASQUERADE=y
-CONFIG_IPV6=y
 CONFIG_IPV6_NDISC_NODETYPE=y
 CONFIG_IPV6_SIT=m
-CONFIG_NET=y
+CONFIG_IPV6=y
 CONFIG_NET_CORE=y
 CONFIG_NET_CRC32C=y
+CONFIG_NETDEVICES=y
 CONFIG_NET_DEVMEM=y
 CONFIG_NET_EGRESS=y
 CONFIG_NET_FAILOVER=y
+CONFIG_NETFILTER_ADVANCED=y
+CONFIG_NETFILTER_BPF_LINK=y
+CONFIG_NETFILTER_EGRESS=y
+CONFIG_NETFILTER_FAMILY_BRIDGE=y
+CONFIG_NETFILTER_INGRESS=y
+CONFIG_NETFILTER_XTABLES_LEGACY=y
+CONFIG_NETFILTER_XTABLES=y
+CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
+CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
+CONFIG_NETFILTER_XT_NAT=y
+CONFIG_NETFILTER_XT_TARGET_MASQUERADE=y
+CONFIG_NETFILTER=y
 CONFIG_NET_FLOW_LIMIT=y
 CONFIG_NET_INGRESS=y
 CONFIG_NET_IP_TUNNEL=m
@@ -1208,27 +1224,15 @@ CONFIG_NET_VENDOR_WANGXUN=y
 CONFIG_NET_VENDOR_WIZNET=y
 CONFIG_NET_VENDOR_XILINX=y
 CONFIG_NET_VENDOR_ZTE=y
-CONFIG_NET_XGRESS=y
-CONFIG_NETDEVICES=y
-CONFIG_NETFILTER=y
-CONFIG_NETFILTER_ADVANCED=y
-CONFIG_NETFILTER_BPF_LINK=y
-CONFIG_NETFILTER_EGRESS=y
-CONFIG_NETFILTER_FAMILY_BRIDGE=y
-CONFIG_NETFILTER_INGRESS=y
-CONFIG_NETFILTER_XT_MATCH_ADDRTYPE=y
-CONFIG_NETFILTER_XT_MATCH_CONNTRACK=y
-CONFIG_NETFILTER_XT_NAT=y
-CONFIG_NETFILTER_XT_TARGET_MASQUERADE=y
-CONFIG_NETFILTER_XTABLES=y
-CONFIG_NETFILTER_XTABLES_LEGACY=y
 CONFIG_NETWORK_FILESYSTEMS=y
+CONFIG_NET_XGRESS=y
+CONFIG_NET=y
 CONFIG_NF_CONNTRACK=y
 CONFIG_NF_CT_PROTO_SCTP=y
 CONFIG_NF_DEFRAG_IPV4=y
 CONFIG_NF_DEFRAG_IPV6=y
-CONFIG_NF_NAT=y
 CONFIG_NF_NAT_MASQUERADE=y
+CONFIG_NF_NAT=y
 CONFIG_VETH=y
 ```
 
@@ -1267,8 +1271,8 @@ CONFIG_ARCH_HAS_DEBUG_VM_PGTABLE=y
 CONFIG_ARCH_HAS_DEBUG_WX=y
 CONFIG_ARCH_HAS_DELAY_TIMER=y
 CONFIG_ARCH_HAS_DEVMEM_IS_ALLOWED=y
-CONFIG_ARCH_HAS_ELF_RANDOMIZE=y
 CONFIG_ARCH_HAS_ELFCORE_COMPAT=y
+CONFIG_ARCH_HAS_ELF_RANDOMIZE=y
 CONFIG_ARCH_HAS_EXECMEM_ROX=y
 CONFIG_ARCH_HAS_FAST_MULTIPLIER=y
 CONFIG_ARCH_HAS_FORTIFY_SOURCE=y
@@ -1277,11 +1281,11 @@ CONFIG_ARCH_HAS_GIGANTIC_PAGE=y
 CONFIG_ARCH_HAS_HW_PTE_YOUNG=y
 CONFIG_ARCH_HAS_KCOV=y
 CONFIG_ARCH_HAS_KERNEL_FPU_SUPPORT=y
-CONFIG_ARCH_HAS_MEM_ENCRYPT=y
 CONFIG_ARCH_HAS_MEMBARRIER_SYNC_CORE=y
+CONFIG_ARCH_HAS_MEM_ENCRYPT=y
 CONFIG_ARCH_HAS_NMI_SAFE_THIS_CPU_OPS=y
-CONFIG_ARCH_HAS_NON_OVERLAPPING_ADDRESS_SPACE=y
 CONFIG_ARCH_HAS_NONLEAF_PMD_YOUNG=y
+CONFIG_ARCH_HAS_NON_OVERLAPPING_ADDRESS_SPACE=y
 CONFIG_ARCH_HAS_PARANOID_L1D_FLUSH=y
 CONFIG_ARCH_HAS_PKEYS=y
 CONFIG_ARCH_HAS_PMEM_API=y
@@ -1318,17 +1322,17 @@ CONFIG_ARCH_SUPPORTS_CRASH_HOTPLUG=y
 CONFIG_ARCH_SUPPORTS_DEBUG_PAGEALLOC=y
 CONFIG_ARCH_SUPPORTS_HUGETLBFS=y
 CONFIG_ARCH_SUPPORTS_INT128=y
-CONFIG_ARCH_SUPPORTS_KEXEC=y
 CONFIG_ARCH_SUPPORTS_KEXEC_BZIMAGE_VERIFY_SIG=y
 CONFIG_ARCH_SUPPORTS_KEXEC_FILE=y
 CONFIG_ARCH_SUPPORTS_KEXEC_HANDOVER=y
 CONFIG_ARCH_SUPPORTS_KEXEC_JUMP=y
 CONFIG_ARCH_SUPPORTS_KEXEC_PURGATORY=y
-CONFIG_ARCH_SUPPORTS_KEXEC_SIG=y
 CONFIG_ARCH_SUPPORTS_KEXEC_SIG_FORCE=y
+CONFIG_ARCH_SUPPORTS_KEXEC_SIG=y
+CONFIG_ARCH_SUPPORTS_KEXEC=y
 CONFIG_ARCH_SUPPORTS_KMAP_LOCAL_FORCE_MAP=y
-CONFIG_ARCH_SUPPORTS_LTO_CLANG=y
 CONFIG_ARCH_SUPPORTS_LTO_CLANG_THIN=y
+CONFIG_ARCH_SUPPORTS_LTO_CLANG=y
 CONFIG_ARCH_SUPPORTS_MEMORY_FAILURE=y
 CONFIG_ARCH_SUPPORTS_MSEAL_SYSTEM_MAPPINGS=y
 CONFIG_ARCH_SUPPORTS_NUMA_BALANCING=y
@@ -1347,9 +1351,9 @@ CONFIG_ARCH_USE_MEMREMAP_PROT=y
 CONFIG_ARCH_USE_MEMTEST=y
 CONFIG_ARCH_USE_QUEUED_RWLOCKS=y
 CONFIG_ARCH_USE_QUEUED_SPINLOCKS=y
-CONFIG_ARCH_USE_SYM_ANNOTATIONS=y
 CONFIG_ARCH_USES_HIGH_VMA_FLAGS=y
 CONFIG_ARCH_USES_PG_ARCH_2=y
+CONFIG_ARCH_USE_SYM_ANNOTATIONS=y
 CONFIG_ARCH_VMLINUX_NEEDS_RELOCS=y
 CONFIG_ARCH_WANT_BATCHED_UNMAP_TLB_FLUSH=y
 CONFIG_ARCH_WANT_DEFAULT_BPF_JIT=y
@@ -1367,25 +1371,25 @@ CONFIG_ARCH_WANTS_NO_INSTR=y
 CONFIG_ARCH_WANTS_THP_SWAP=y
 CONFIG_AS_HAS_NON_CONST_ULEB128=y
 CONFIG_AS_IS_GNU=y
-CONFIG_AS_WRUSS=y
 CONFIG_ASN1=y
 CONFIG_ASSOCIATIVE_ARRAY=y
-CONFIG_ATL1=m
+CONFIG_AS_WRUSS=y
 CONFIG_ATL1C=m
 CONFIG_ATL1E=m
+CONFIG_ATL1=m
 CONFIG_ATL2=m
 CONFIG_AUDIT_ARCH=y
 CONFIG_AUXILIARY_BUS=y
 CONFIG_BACKLIGHT_CLASS_DEVICE=y
-CONFIG_BALLOON=y
 CONFIG_BALLOON_MIGRATION=y
+CONFIG_BALLOON=y
 CONFIG_BCMA_POSSIBLE=y
 CONFIG_BINARY_PRINTF=y
 CONFIG_BINFMT_ELF=y
 CONFIG_BINFMT_SCRIPT=y
 CONFIG_BITREVERSE=y
-CONFIG_BLOCK=y
 CONFIG_BLOCK_LEGACY_AUTOLOAD=y
+CONFIG_BLOCK=y
 CONFIG_BOOT_VESA_SUPPORT=y
 CONFIG_BQL=y
 CONFIG_BROADCAST_TLB_FLUSH=y
@@ -1403,8 +1407,8 @@ CONFIG_CC_HAS_ASM_GOTO_TIED_OUTPUT=y
 CONFIG_CC_HAS_ASM_INLINE=y
 CONFIG_CC_HAS_ASSUME=y
 CONFIG_CC_HAS_AUTO_VAR_INIT_PATTERN=y
-CONFIG_CC_HAS_AUTO_VAR_INIT_ZERO=y
 CONFIG_CC_HAS_AUTO_VAR_INIT_ZERO_BARE=y
+CONFIG_CC_HAS_AUTO_VAR_INIT_ZERO=y
 CONFIG_CC_HAS_COUNTED_BY=y
 CONFIG_CC_HAS_ENTRY_PADDING=y
 CONFIG_CC_HAS_IBT=y
@@ -1414,8 +1418,8 @@ CONFIG_CC_HAS_KASAN_SW_TAGS=y
 CONFIG_CC_HAS_MARCH_NATIVE=y
 CONFIG_CC_HAS_MIN_FUNCTION_ALIGNMENT=y
 CONFIG_CC_HAS_MULTIDIMENSIONAL_NONSTRING=y
-CONFIG_CC_HAS_NAMED_AS=y
 CONFIG_CC_HAS_NAMED_AS_FIXED_SANITIZERS=y
+CONFIG_CC_HAS_NAMED_AS=y
 CONFIG_CC_HAS_NO_PROFILE_FN_ATTR=y
 CONFIG_CC_HAS_RETURN_THUNK=y
 CONFIG_CC_HAS_SANE_FUNCTION_ALIGNMENT=y
@@ -1432,16 +1436,16 @@ CONFIG_CLOCKSOURCE_WATCHDOG=y
 CONFIG_CLZ_TAB=y
 CONFIG_COMPACTION=y
 CONFIG_COMPAT_BRK=y
-CONFIG_CONTEXT_TRACKING=y
 CONFIG_CONTEXT_TRACKING_IDLE=y
+CONFIG_CONTEXT_TRACKING=y
 CONFIG_CORE_DUMP_DEFAULT_ELF_HEADERS=y
 CONFIG_COREDUMP=y
+CONFIG_CRC16=y
+CONFIG_CRC32_ARCH=y
+CONFIG_CRC32=y
 CONFIG_CRC_CCITT=m
 CONFIG_CRC_ITU_T=m
 CONFIG_CRC_OPTIMIZATIONS=y
-CONFIG_CRC16=y
-CONFIG_CRC32=y
-CONFIG_CRC32_ARCH=y
 CONFIG_CROSS_MEMORY_ATTACH=y
 CONFIG_DCACHE_WORD_ACCESS=y
 CONFIG_DEBUG_BUGVERBOSE=y
@@ -1450,24 +1454,24 @@ CONFIG_DEFAULT_SECURITY_DAC=y
 CONFIG_DEV_COREDUMP=y
 CONFIG_DEVMEM=y
 CONFIG_DEVPORT=y
-CONFIG_DEVTMPFS=y
 CONFIG_DEVTMPFS_MOUNT=y
+CONFIG_DEVTMPFS=y
 CONFIG_DIMLIB=y
 CONFIG_DMA_NEED_SYNC=y
 CONFIG_DMA_OPS_HELPERS=y
 CONFIG_DMA_SHARED_BUFFER=y
-CONFIG_DMI=y
-CONFIG_DMI_SCAN_MACHINE_NON_EFI_FALLBACK=y
 CONFIG_DMIID=y
+CONFIG_DMI_SCAN_MACHINE_NON_EFI_FALLBACK=y
+CONFIG_DMI=y
 CONFIG_DNOTIFY=y
 CONFIG_DQL=y
 CONFIG_DST_CACHE=y
 CONFIG_DUMMY_CONSOLE=y
 CONFIG_DYNAMIC_SIGFRAME=y
-CONFIG_E100=m
-CONFIG_E1000=m
-CONFIG_E1000E=m
 CONFIG_E1000E_HWTS=y
+CONFIG_E1000E=m
+CONFIG_E1000=m
+CONFIG_E100=m
 CONFIG_EARLY_PRINTK=y
 CONFIG_EDAC_ATOMIC_SCRUB=y
 CONFIG_EDAC_SUPPORT=y
@@ -1490,37 +1494,37 @@ CONFIG_FIRMWARE_MEMMAP=y
 CONFIG_FIRMWARE_TABLE=y
 CONFIG_FIX_EARLYCON_MEM=y
 CONFIG_FONT_SUPPORT=y
-CONFIG_FRAME_POINTER=y
-CONFIG_FRAMEBUFFER_CONSOLE=y
 CONFIG_FRAMEBUFFER_CONSOLE_DETECT_PRIMARY=y
+CONFIG_FRAMEBUFFER_CONSOLE=y
+CONFIG_FRAME_POINTER=y
 CONFIG_FREEZER=y
 CONFIG_FS_IOMAP=y
 CONFIG_FS_MBCACHE=y
+CONFIG_FSNOTIFY=y
 CONFIG_FS_POSIX_ACL=y
 CONFIG_FS_STACK=y
-CONFIG_FSNOTIFY=y
 CONFIG_FUNCTION_ALIGNMENT_16B=y
 CONFIG_FUNCTION_ALIGNMENT_4B=y
-CONFIG_FUTEX=y
 CONFIG_FUTEX_PI=y
 CONFIG_FUTEX_PRIVATE_HASH=y
 CONFIG_FUTEX_ROBUST_UNLOCK=y
+CONFIG_FUTEX=y
 CONFIG_FW_CACHE=y
 CONFIG_FW_LOADER=y
 CONFIG_FWNODE_MDIO=m
-CONFIG_GCC_NO_STRINGOP_OVERFLOW=y
 CONFIG_GCC10_NO_ARRAY_BOUNDS=y
+CONFIG_GCC_NO_STRINGOP_OVERFLOW=y
 CONFIG_GENERIC_ALLOCATOR=y
 CONFIG_GENERIC_BITREVERSE=y
-CONFIG_GENERIC_BUG=y
 CONFIG_GENERIC_BUG_RELATIVE_POINTERS=y
+CONFIG_GENERIC_BUG=y
 CONFIG_GENERIC_CALIBRATE_DELAY=y
-CONFIG_GENERIC_CLOCKEVENTS=y
-CONFIG_GENERIC_CLOCKEVENTS_BROADCAST=y
 CONFIG_GENERIC_CLOCKEVENTS_BROADCAST_IDLE=y
-CONFIG_GENERIC_CLOCKEVENTS_COUPLED=y
+CONFIG_GENERIC_CLOCKEVENTS_BROADCAST=y
 CONFIG_GENERIC_CLOCKEVENTS_COUPLED_INLINE=y
+CONFIG_GENERIC_CLOCKEVENTS_COUPLED=y
 CONFIG_GENERIC_CLOCKEVENTS_MIN_ADJUST=y
+CONFIG_GENERIC_CLOCKEVENTS=y
 CONFIG_GENERIC_CMOS_UPDATE=y
 CONFIG_GENERIC_CPU_AUTOPROBE=y
 CONFIG_GENERIC_CPU_DEVICES=y
@@ -1554,20 +1558,20 @@ CONFIG_HARDIRQS_SW_RESEND=y
 CONFIG_HARDLOCKUP_CHECK_TIMESTAMP=y
 CONFIG_HAS_DMA=y
 CONFIG_HAS_IOMEM=y
-CONFIG_HAS_IOPORT=y
 CONFIG_HAS_IOPORT_MAP=y
+CONFIG_HAS_IOPORT=y
 CONFIG_HAS_SEPARATE_PREEMPT_RESCHED_BITS=y
-CONFIG_HAVE_ACPI_APEI=y
 CONFIG_HAVE_ACPI_APEI_NMI=y
+CONFIG_HAVE_ACPI_APEI=y
 CONFIG_HAVE_ALIGNED_STRUCT_PAGE=y
 CONFIG_HAVE_ARCH_AUDITSYSCALL=y
 CONFIG_HAVE_ARCH_GET_SECUREBOOT=y
 CONFIG_HAVE_ARCH_HUGE_VMALLOC=y
 CONFIG_HAVE_ARCH_HUGE_VMAP=y
-CONFIG_HAVE_ARCH_JUMP_LABEL=y
 CONFIG_HAVE_ARCH_JUMP_LABEL_RELATIVE=y
-CONFIG_HAVE_ARCH_KASAN=y
+CONFIG_HAVE_ARCH_JUMP_LABEL=y
 CONFIG_HAVE_ARCH_KASAN_VMALLOC=y
+CONFIG_HAVE_ARCH_KASAN=y
 CONFIG_HAVE_ARCH_KCSAN=y
 CONFIG_HAVE_ARCH_KFENCE=y
 CONFIG_HAVE_ARCH_KGDB=y
@@ -1576,31 +1580,31 @@ CONFIG_HAVE_ARCH_KSTACK_ERASE=y
 CONFIG_HAVE_ARCH_MMAP_RND_BITS=y
 CONFIG_HAVE_ARCH_PREL32_RELOCATIONS=y
 CONFIG_HAVE_ARCH_RANDOMIZE_KSTACK_OFFSET=y
-CONFIG_HAVE_ARCH_SECCOMP=y
 CONFIG_HAVE_ARCH_SECCOMP_FILTER=y
+CONFIG_HAVE_ARCH_SECCOMP=y
 CONFIG_HAVE_ARCH_SOFT_DIRTY=y
 CONFIG_HAVE_ARCH_THREAD_STRUCT_WHITELIST=y
 CONFIG_HAVE_ARCH_TRACEHOOK=y
-CONFIG_HAVE_ARCH_TRANSPARENT_HUGEPAGE=y
 CONFIG_HAVE_ARCH_TRANSPARENT_HUGEPAGE_PUD=y
+CONFIG_HAVE_ARCH_TRANSPARENT_HUGEPAGE=y
 CONFIG_HAVE_ARCH_VMAP_STACK=y
 CONFIG_HAVE_ARCH_WITHIN_STACK_FRAMES=y
 CONFIG_HAVE_ASM_MODVERSIONS=y
 CONFIG_HAVE_BUILDTIME_MCOUNT_SORT=y
-CONFIG_HAVE_C_RECORDMCOUNT=y
 CONFIG_HAVE_CALL_THUNKS=y
 CONFIG_HAVE_CMPXCHG_DOUBLE=y
 CONFIG_HAVE_CMPXCHG_LOCAL=y
-CONFIG_HAVE_CONTEXT_TRACKING_USER=y
 CONFIG_HAVE_CONTEXT_TRACKING_USER_OFFSTACK=y
+CONFIG_HAVE_CONTEXT_TRACKING_USER=y
+CONFIG_HAVE_C_RECORDMCOUNT=y
 CONFIG_HAVE_DEBUG_KMEMLEAK=y
 CONFIG_HAVE_DMA_CONTIGUOUS=y
-CONFIG_HAVE_DYNAMIC_FTRACE=y
 CONFIG_HAVE_DYNAMIC_FTRACE_NO_PATCHABLE=y
 CONFIG_HAVE_DYNAMIC_FTRACE_WITH_ARGS=y
 CONFIG_HAVE_DYNAMIC_FTRACE_WITH_DIRECT_CALLS=y
 CONFIG_HAVE_DYNAMIC_FTRACE_WITH_JMP=y
 CONFIG_HAVE_DYNAMIC_FTRACE_WITH_REGS=y
+CONFIG_HAVE_DYNAMIC_FTRACE=y
 CONFIG_HAVE_EBPF_JIT=y
 CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS=y
 CONFIG_HAVE_EXIT_THREAD=y
@@ -1629,8 +1633,8 @@ CONFIG_HAVE_KERNEL_LZO=y
 CONFIG_HAVE_KERNEL_XZ=y
 CONFIG_HAVE_KERNEL_ZSTD=y
 CONFIG_HAVE_KLP_BUILD=y
-CONFIG_HAVE_KPROBES=y
 CONFIG_HAVE_KPROBES_ON_FTRACE=y
+CONFIG_HAVE_KPROBES=y
 CONFIG_HAVE_KRETPROBES=y
 CONFIG_HAVE_LIVEPATCH=y
 CONFIG_HAVE_MIXED_BREAKPOINTS_REGS=y
@@ -1641,33 +1645,33 @@ CONFIG_HAVE_MOVE_PUD=y
 CONFIG_HAVE_NMI=y
 CONFIG_HAVE_NOINSTR_HACK=y
 CONFIG_HAVE_NOINSTR_VALIDATION=y
-CONFIG_HAVE_OBJTOOL=y
 CONFIG_HAVE_OBJTOOL_MCOUNT=y
 CONFIG_HAVE_OBJTOOL_NOP_MCOUNT=y
+CONFIG_HAVE_OBJTOOL=y
 CONFIG_HAVE_OPTPROBES=y
 CONFIG_HAVE_PAGE_SIZE_4KB=y
 CONFIG_HAVE_PCI=y
 CONFIG_HAVE_PCSPKR_PLATFORM=y
-CONFIG_HAVE_PERF_EVENTS=y
 CONFIG_HAVE_PERF_EVENTS_NMI=y
+CONFIG_HAVE_PERF_EVENTS=y
 CONFIG_HAVE_PERF_REGS=y
 CONFIG_HAVE_PERF_USER_STACK_DUMP=y
 CONFIG_HAVE_POSIX_CPU_TIMERS_TASK_WORK=y
-CONFIG_HAVE_PREEMPT_DYNAMIC=y
 CONFIG_HAVE_PREEMPT_DYNAMIC_CALL=y
+CONFIG_HAVE_PREEMPT_DYNAMIC=y
 CONFIG_HAVE_PV_STEAL_CLOCK_GEN=y
 CONFIG_HAVE_REGS_AND_STACK_ACCESS_API=y
 CONFIG_HAVE_RETHOOK=y
 CONFIG_HAVE_RSEQ=y
 CONFIG_HAVE_RUST=y
-CONFIG_HAVE_SAMPLE_FTRACE_DIRECT=y
 CONFIG_HAVE_SAMPLE_FTRACE_DIRECT_MULTI=y
+CONFIG_HAVE_SAMPLE_FTRACE_DIRECT=y
 CONFIG_HAVE_SETUP_PER_CPU_AREA=y
 CONFIG_HAVE_SOFTIRQ_ON_OWN_STACK=y
-CONFIG_HAVE_STACK_VALIDATION=y
 CONFIG_HAVE_STACKPROTECTOR=y
-CONFIG_HAVE_STATIC_CALL=y
+CONFIG_HAVE_STACK_VALIDATION=y
 CONFIG_HAVE_STATIC_CALL_INLINE=y
+CONFIG_HAVE_STATIC_CALL=y
 CONFIG_HAVE_SYSCALL_TRACEPOINTS=y
 CONFIG_HAVE_UACCESS_VALIDATION=y
 CONFIG_HAVE_UNSTABLE_SCHED_CLOCK=y
@@ -1675,18 +1679,18 @@ CONFIG_HAVE_UNWIND_USER_FP=y
 CONFIG_HAVE_USER_RETURN_NOTIFIER=y
 CONFIG_HAVE_VIRT_CPU_ACCOUNTING_GEN=y
 CONFIG_HDMI=y
-CONFIG_HOTPLUG_CORE_SYNC=y
 CONFIG_HOTPLUG_CORE_SYNC_DEAD=y
 CONFIG_HOTPLUG_CORE_SYNC_FULL=y
+CONFIG_HOTPLUG_CORE_SYNC=y
 CONFIG_HOTPLUG_CPU=y
 CONFIG_HOTPLUG_PARALLEL=y
 CONFIG_HOTPLUG_SMT=y
 CONFIG_HOTPLUG_SPLIT_STARTUP=y
 CONFIG_HPET_TIMER=y
 CONFIG_HVC_DRIVER=y
-CONFIG_HW_RANDOM=m
 CONFIG_HW_RANDOM_AMD=m
 CONFIG_HW_RANDOM_INTEL=m
+CONFIG_HW_RANDOM=m
 CONFIG_HW_RANDOM_VIA=m
 CONFIG_HW_RANDOM_VIRTIO=m
 CONFIG_HZ_250=y
@@ -1694,35 +1698,35 @@ CONFIG_HZ_PERIODIC=y
 CONFIG_I3C_OR_I2C=y
 CONFIG_I8253_LOCK=y
 CONFIG_IA32_FEAT_CTL=y
-CONFIG_IGB=m
 CONFIG_IGB_HWMON=y
-CONFIG_INET=y
+CONFIG_IGB=m
 CONFIG_INET_DIAG=y
 CONFIG_INET_TCP_DIAG=y
 CONFIG_INET_TUNNEL=m
+CONFIG_INET=y
 CONFIG_INIT_STACK_ALL_ZERO=y
 CONFIG_INOTIFY_USER=y
 CONFIG_INSTRUCTION_DECODER=y
 CONFIG_INTEGRITY=y
 CONFIG_INTEL_GTT=y
-CONFIG_INTEL_MEI=y
 CONFIG_INTEL_MEI_ME=y
+CONFIG_INTEL_MEI=y
 CONFIG_INTEL_TCC=y
 CONFIG_INTERVAL_TREE=y
 CONFIG_IO_DELAY_0X80=y
-CONFIG_IO_URING=y
-CONFIG_IO_URING_BPF=y
-CONFIG_IO_URING_ZCRX=y
-CONFIG_IO_WQ=y
 CONFIG_IOMMU_API=y
 CONFIG_IOMMU_DEFAULT_DMA_LAZY=y
 CONFIG_IOMMU_DMA=y
 CONFIG_IOMMU_IOVA=y
 CONFIG_IOMMU_SUPPORT=y
 CONFIG_IOSF_MBI=y
+CONFIG_IO_URING_BPF=y
+CONFIG_IO_URING=y
+CONFIG_IO_URING_ZCRX=y
+CONFIG_IO_WQ=y
 CONFIG_IP6_NF_IPTABLES_LEGACY=m
-CONFIG_IRQ_DOMAIN=y
 CONFIG_IRQ_DOMAIN_HIERARCHY=y
+CONFIG_IRQ_DOMAIN=y
 CONFIG_IRQ_FORCED_THREADING=y
 CONFIG_IRQ_WORK=y
 CONFIG_ISA_DMA_API=y
@@ -1735,17 +1739,17 @@ CONFIG_KEYBOARD_ATKBD=y
 CONFIG_KVFREE_RCU_BATCHED=y
 CONFIG_LD_CAN_USE_KEEP_IN_OVERLAY=y
 CONFIG_LD_IS_BFD=y
-CONFIG_LD_ORPHAN_WARN=y
 CONFIG_LDISC_AUTOLOAD=y
+CONFIG_LD_ORPHAN_WARN=y
 CONFIG_LEGACY_PTYS=y
 CONFIG_LEGACY_TIOCSTI=y
 CONFIG_LEGACY_VSYSCALL_XONLY=y
 CONFIG_LLC=y
 CONFIG_LOCALVERSION_AUTO=y
 CONFIG_LOCK_DEBUGGING_SUPPORT=y
+CONFIG_LOCKDEP_SUPPORT=y
 CONFIG_LOCK_MM_AND_FIND_VMA=y
 CONFIG_LOCK_SPIN_ON_OWNER=y
-CONFIG_LOCKDEP_SUPPORT=y
 CONFIG_LTO_NONE=y
 CONFIG_MAILBOX=y
 CONFIG_MAPPING_DIRTY_HELPERS=y
@@ -1778,14 +1782,13 @@ CONFIG_MITIGATION_SSB=y
 CONFIG_MITIGATION_TAA=y
 CONFIG_MITIGATION_TSA=y
 CONFIG_MITIGATION_UNRET_ENTRY=y
-CONFIG_MMU=y
 CONFIG_MMU_GATHER_MERGE_VMAS=y
 CONFIG_MMU_GATHER_RCU_TABLE_FREE=y
 CONFIG_MMU_GATHER_TABLE_FREE=y
 CONFIG_MMU_LAZY_TLB_REFCOUNT=y
 CONFIG_MMU_NOTIFIER=y
+CONFIG_MMU=y
 CONFIG_MODIFY_LDT_SYSCALL=y
-CONFIG_MOUSE_PS2=y
 CONFIG_MOUSE_PS2_ALPS=y
 CONFIG_MOUSE_PS2_BYD=y
 CONFIG_MOUSE_PS2_CYPRESS=y
@@ -1793,15 +1796,16 @@ CONFIG_MOUSE_PS2_FOCALTECH=y
 CONFIG_MOUSE_PS2_LIFEBOOK=y
 CONFIG_MOUSE_PS2_LOGIPS2PP=y
 CONFIG_MOUSE_PS2_SMBUS=y
-CONFIG_MOUSE_PS2_SYNAPTICS=y
 CONFIG_MOUSE_PS2_SYNAPTICS_SMBUS=y
+CONFIG_MOUSE_PS2_SYNAPTICS=y
 CONFIG_MOUSE_PS2_TRACKPOINT=y
+CONFIG_MOUSE_PS2=y
 CONFIG_MPILIB=y
 CONFIG_MQ_IOSCHED_DEADLINE=y
 CONFIG_MQ_IOSCHED_KYBER=y
 CONFIG_MSDOS_PARTITION=y
-CONFIG_MTRR=y
 CONFIG_MTRR_SANITIZER=y
+CONFIG_MTRR=y
 CONFIG_MULTIUSER=y
 CONFIG_MUTEX_SPIN_ON_OWNER=y
 CONFIG_NE2K_PCI=y
@@ -1828,44 +1832,44 @@ CONFIG_PATA_TIMINGS=y
 CONFIG_PCC=y
 CONFIG_PCPU_DEV_REFCNT=y
 CONFIG_PCSPKR_PLATFORM=y
-CONFIG_PER_VMA_LOCK=y
-CONFIG_PERF_EVENTS=y
 CONFIG_PERF_EVENTS_AMD_UNCORE=y
 CONFIG_PERF_EVENTS_INTEL_CSTATE=y
 CONFIG_PERF_EVENTS_INTEL_RAPL=y
 CONFIG_PERF_EVENTS_INTEL_UNCORE=y
-CONFIG_PHY_PACKAGE=m
+CONFIG_PERF_EVENTS=y
+CONFIG_PER_VMA_LOCK=y
 CONFIG_PHYLIB=m
+CONFIG_PHY_PACKAGE=m
 CONFIG_PHYS_ADDR_T_64BIT=y
 CONFIG_PKCS7_MESSAGE_PARSER=y
-CONFIG_PM=y
-CONFIG_PM_SLEEP=y
 CONFIG_PM_SLEEP_SMP=y
-CONFIG_PNP=y
-CONFIG_PNP_DEBUG_MESSAGES=y
+CONFIG_PM_SLEEP=y
+CONFIG_PM=y
 CONFIG_PNPACPI=y
+CONFIG_PNP_DEBUG_MESSAGES=y
+CONFIG_PNP=y
 CONFIG_POSIX_CPU_TIMERS_TASK_WORK=y
-CONFIG_POSIX_MQUEUE=y
 CONFIG_POSIX_MQUEUE_SYSCTL=y
+CONFIG_POSIX_MQUEUE=y
 CONFIG_POSIX_TIMERS=y
 CONFIG_PPS=y
 CONFIG_PREEMPT_BUILD=y
 CONFIG_PREEMPT_COUNT=y
 CONFIG_PREEMPT_DYNAMIC=y
+CONFIG_PREEMPTION=y
 CONFIG_PREEMPT_LAZY=y
 CONFIG_PREEMPT_RCU=y
-CONFIG_PREEMPTION=y
 CONFIG_PREVENT_FIRMWARE_BUILD=y
 CONFIG_PRINTK=y
 CONFIG_PROC_FS=y
 CONFIG_PROC_MEM_FORCE_PTRACE=y
 CONFIG_PROC_PAGE_MONITOR=y
 CONFIG_PROC_PID_ARCH_STATUS=y
-CONFIG_PT_RECLAIM=y
-CONFIG_PTP_1588_CLOCK=y
 CONFIG_PTP_1588_CLOCK_KVM=y
 CONFIG_PTP_1588_CLOCK_OPTIONAL=y
 CONFIG_PTP_1588_CLOCK_VMCLOCK=y
+CONFIG_PTP_1588_CLOCK=y
+CONFIG_PT_RECLAIM=y
 CONFIG_QUEUED_RWLOCKS=y
 CONFIG_QUEUED_SPINLOCKS=y
 CONFIG_R8169=m
@@ -1883,10 +1887,10 @@ CONFIG_RELOCATABLE=y
 CONFIG_RFS_ACCEL=y
 CONFIG_RPS=y
 CONFIG_RSEQ=y
-CONFIG_RT_MUTEXES=y
 CONFIG_RT73USB=m
 CONFIG_RTC_LIB=y
 CONFIG_RTC_MC146818_LIB=y
+CONFIG_RT_MUTEXES=y
 CONFIG_RUNTIME_TESTING_MENU=y
 CONFIG_RUSTC_HAS_APXF=y
 CONFIG_RUSTC_HAS_FILE_AS_C_STR=y
@@ -1897,72 +1901,72 @@ CONFIG_RWSEM_SPIN_ON_OWNER=y
 CONFIG_SBITMAP=y
 CONFIG_SCHED_CACHE=y
 CONFIG_SCHED_CLUSTER=y
-CONFIG_SCHED_MC=y
 CONFIG_SCHED_MC_PRIO=y
+CONFIG_SCHED_MC=y
 CONFIG_SCHED_MM_CID=y
 CONFIG_SCHED_OMIT_FRAME_POINTER=y
 CONFIG_SCHED_SMT=y
 CONFIG_SCREEN_INFO=y
 CONFIG_SECRETMEM=y
 CONFIG_SECTION_MISMATCH_WARN_ONLY=y
-CONFIG_SERIO=y
 CONFIG_SERIO_I8042=y
 CONFIG_SERIO_LIBPS2=y
 CONFIG_SERIO_SERPORT=y
-CONFIG_SG_POOL=y
+CONFIG_SERIO=y
 CONFIG_SGETMASK_SYSCALL=y
+CONFIG_SG_POOL=y
 CONFIG_SHMEM=y
 CONFIG_SIGNALFD=y
 CONFIG_SKB_EXTENSIONS=y
 CONFIG_SLAB_MERGE_DEFAULT=y
 CONFIG_SLAB_OBJ_EXT=y
-CONFIG_SLUB=y
 CONFIG_SLUB_DEBUG=y
+CONFIG_SLUB=y
 CONFIG_SOCK_CGROUP_DATA=y
 CONFIG_SOCK_RX_QUEUE_MAPPING=y
 CONFIG_SOFTIRQ_ON_OWN_STACK=y
 CONFIG_SPARSE_IRQ=y
-CONFIG_SPARSEMEM=y
 CONFIG_SPARSEMEM_EXTREME=y
-CONFIG_SPARSEMEM_VMEMMAP=y
 CONFIG_SPARSEMEM_VMEMMAP_ENABLE=y
+CONFIG_SPARSEMEM_VMEMMAP=y
+CONFIG_SPARSEMEM=y
 CONFIG_SPLIT_PMD_PTLOCKS=y
 CONFIG_SPLIT_PTE_PTLOCKS=y
 CONFIG_SSB_POSSIBLE=y
 CONFIG_STACKDEPOT=y
-CONFIG_STACKPROTECTOR=y
 CONFIG_STACKPROTECTOR_STRONG=y
-CONFIG_STACKTRACE=y
+CONFIG_STACKPROTECTOR=y
 CONFIG_STACKTRACE_SUPPORT=y
+CONFIG_STACKTRACE=y
 CONFIG_STANDALONE=y
 CONFIG_STP=y
 CONFIG_STRICT_DEVMEM=y
 CONFIG_STRICT_KERNEL_RWX=y
 CONFIG_STRICT_MODULE_RWX=y
 CONFIG_SURFACE_PLATFORMS=y
-CONFIG_SUSPEND=y
 CONFIG_SUSPEND_FREEZER=y
+CONFIG_SUSPEND=y
 CONFIG_SWAP=y
 CONFIG_SWIOTLB=y
 CONFIG_SYMBOLIC_ERRNAME=y
 CONFIG_SYNC_FILE=y
 CONFIG_SYSCALL_USER_DISPATCH=y
-CONFIG_SYSCTL=y
 CONFIG_SYSCTL_EXCEPTION_TRACE=y
+CONFIG_SYSCTL=y
 CONFIG_SYSFB=y
 CONFIG_SYSFS=y
 CONFIG_SYSTEM_DATA_VERIFICATION=y
 CONFIG_SYSTEM_TRUSTED_KEYRING=y
-CONFIG_SYSVIPC=y
 CONFIG_SYSVIPC_SYSCTL=y
-CONFIG_TASKS_RCU=y
+CONFIG_SYSVIPC=y
 CONFIG_TASKS_RCU_GENERIC=y
+CONFIG_TASKS_RCU=y
 CONFIG_TASKS_TRACE_RCU=y
 CONFIG_TCP_CONG_CUBIC=y
 CONFIG_THREAD_INFO_IN_TASK=y
 CONFIG_TICK_CPU_ACCOUNTING=y
-CONFIG_TIME_NS=y
 CONFIG_TIME_NS_VDSO=y
+CONFIG_TIME_NS=y
 CONFIG_TIMERFD=y
 CONFIG_TOOLS_SUPPORT_RELR=y
 CONFIG_TRACE_IRQFLAGS_NMI_SUPPORT=y
@@ -1973,20 +1977,20 @@ CONFIG_TREE_SRCU=y
 CONFIG_UCS2_STRING=y
 CONFIG_UNINLINE_SPIN_UNLOCK=y
 CONFIG_UNION_FIND=y
-CONFIG_UNIX=y
 CONFIG_UNIX98_PTYS=y
-CONFIG_UNWIND_USER=y
+CONFIG_UNIX=y
 CONFIG_UNWINDER_FRAME_POINTER=y
-CONFIG_USE_X86_SEG_SUPPORT=y
+CONFIG_UNWIND_USER=y
 CONFIG_USER_STACKTRACE_SUPPORT=y
+CONFIG_USE_X86_SEG_SUPPORT=y
 CONFIG_VDSO_DATASTORE=y
 CONFIG_VDSO_GETRANDOM=y
 CONFIG_VGA_ARB=y
 CONFIG_VGA_CONSOLE=y
 CONFIG_VIRTUALIZATION=y
-CONFIG_VM_EVENT_COUNTERS=y
 CONFIG_VMAP_PFN=y
 CONFIG_VMAP_STACK=y
+CONFIG_VM_EVENT_COUNTERS=y
 CONFIG_WANT_DEV_COREDUMP=y
 CONFIG_WEXT_CORE=y
 CONFIG_WEXT_PROC=y
@@ -1997,51 +2001,53 @@ CONFIG_XARRAY_MULTI=y
 CONFIG_XPS=y
 CONFIG_ZLIB_DEFLATE=y
 CONFIG_ZLIB_INFLATE=y
-CONFIG_ZONE_DMA=y
 CONFIG_ZONE_DMA32=y
+CONFIG_ZONE_DMA=y
 ```
 
 ### Power and Monitoring
 
 ```text
 CONFIG_HWMON=y
-CONFIG_POWER_SUPPLY=y
 CONFIG_POWER_SUPPLY_HWMON=y
-CONFIG_THERMAL=y
+CONFIG_POWER_SUPPLY=y
 CONFIG_THERMAL_DEFAULT_GOV_STEP_WISE=y
 CONFIG_THERMAL_GOV_STEP_WISE=y
 CONFIG_THERMAL_HWMON=y
 CONFIG_THERMAL_NETLINK=y
+CONFIG_THERMAL=y
 ```
 
 ### Storage and Block Devices
 
 ```text
-CONFIG_ATA=y
 CONFIG_ATA_ACPI=y
 CONFIG_ATA_BMDMA=y
 CONFIG_ATA_FORCE=y
 CONFIG_ATA_PIIX=y
 CONFIG_ATA_SFF=y
 CONFIG_ATA_VERBOSE_ERROR=y
-CONFIG_BLK_DEV=y
-CONFIG_BLK_DEV_BSG=y
+CONFIG_ATA=y
 CONFIG_BLK_DEV_BSG_COMMON=y
+CONFIG_BLK_DEV_BSG=y
+CONFIG_BLK_DEV_NVME=y
 CONFIG_BLK_DEV_SD=y
 CONFIG_BLK_DEV_WRITE_MOUNTED=y
+CONFIG_BLK_DEV=y
 CONFIG_BLK_PM=y
 CONFIG_MDIO=m
 CONFIG_MMCONF_FAM10H=y
+CONFIG_NVME_CORE=y
 CONFIG_SATA_AHCI=y
 CONFIG_SATA_HOST=y
 CONFIG_SATA_PMP=y
-CONFIG_SCSI=y
 CONFIG_SCSI_COMMON=y
 CONFIG_SCSI_DMA=y
 CONFIG_SCSI_LOWLEVEL=y
 CONFIG_SCSI_MOD=y
 CONFIG_SCSI_PROC_FS=y
 CONFIG_SCSI_VIRTIO=y
+CONFIG_SCSI=y
 CONFIG_VIRTIO_BLK=y
 ```
 
@@ -2049,20 +2055,19 @@ CONFIG_VIRTIO_BLK=y
 
 ```text
 CONFIG_GPIOLIB_LEGACY=y
-CONFIG_HID=y
 CONFIG_HID_GENERIC=y
 CONFIG_HID_SUPPORT=y
-CONFIG_I2C=y
+CONFIG_HID=y
 CONFIG_I2C_ALGOBIT=y
 CONFIG_I2C_BOARDINFO=y
 CONFIG_I2C_HELPER_AUTO=y
 CONFIG_I2C_HID=y
-CONFIG_INPUT=y
+CONFIG_I2C=y
 CONFIG_INPUT_EVDEV=y
 CONFIG_INPUT_KEYBOARD=y
 CONFIG_INPUT_MOUSE=y
 CONFIG_INPUT_VIVALDIFMAP=y
-CONFIG_USB=y
+CONFIG_INPUT=y
 CONFIG_USB_ARCH_HAS_HCD=y
 CONFIG_USB_COMMON=y
 CONFIG_USB_DEFAULT_PERSIST=y
@@ -2072,13 +2077,14 @@ CONFIG_USB_EHCI_TT_NEWSCHED=y
 CONFIG_USB_HID=y
 CONFIG_USB_NET_DRIVERS=y
 CONFIG_USB_OHCI_LITTLE_ENDIAN=y
-CONFIG_USB_PCI=y
 CONFIG_USB_PCI_AMD=y
+CONFIG_USB_PCI=y
 CONFIG_USB_STORAGE=y
 CONFIG_USB_SUPPORT=y
 CONFIG_USB_UHCI_HCD=y
 CONFIG_USB_XHCI_HCD=y
 CONFIG_USB_XHCI_PCI=y
+CONFIG_USB=y
 ```
 
 ### Virtualization
@@ -2087,46 +2093,46 @@ CONFIG_USB_XHCI_PCI=y
 CONFIG_KVM_GUEST=y
 CONFIG_VHOST_ENABLE_FORK_OWNER_CONTROL=y
 CONFIG_VHOST_MENU=y
-CONFIG_VIRTIO=y
 CONFIG_VIRTIO_ANCHOR=y
 CONFIG_VIRTIO_BALLOON=y
 CONFIG_VIRTIO_CONSOLE=y
 CONFIG_VIRTIO_DMA_SHARED_BUFFER=y
 CONFIG_VIRTIO_INPUT=y
 CONFIG_VIRTIO_MENU=y
-CONFIG_VIRTIO_MMIO=y
 CONFIG_VIRTIO_MMIO_CMDLINE_DEVICES=y
+CONFIG_VIRTIO_MMIO=y
 CONFIG_VIRTIO_NET=y
-CONFIG_VIRTIO_PCI=y
 CONFIG_VIRTIO_PCI_ADMIN_LEGACY=y
 CONFIG_VIRTIO_PCI_LEGACY=y
-CONFIG_VIRTIO_PCI_LIB=y
 CONFIG_VIRTIO_PCI_LIB_LEGACY=y
+CONFIG_VIRTIO_PCI_LIB=y
+CONFIG_VIRTIO_PCI=y
+CONFIG_VIRTIO=y
 ```
 
 ### Wireless
 
 ```text
-CONFIG_ATH_COMMON=m
-CONFIG_ATH10K=m
 CONFIG_ATH10K_CE=y
+CONFIG_ATH10K=m
 CONFIG_ATH10K_PCI=m
-CONFIG_ATH9K=m
 CONFIG_ATH9K_BTCOEX_SUPPORT=y
 CONFIG_ATH9K_COMMON=m
 CONFIG_ATH9K_HTC=m
 CONFIG_ATH9K_HW=m
+CONFIG_ATH9K=m
 CONFIG_ATH9K_PCI=y
 CONFIG_ATH9K_PCOEM=y
-CONFIG_CFG80211=m
+CONFIG_ATH_COMMON=m
 CONFIG_CFG80211_CRDA_SUPPORT=y
 CONFIG_CFG80211_DEFAULT_PS=y
+CONFIG_CFG80211=m
 CONFIG_CFG80211_REQUIRE_SIGNED_REGDB=y
 CONFIG_CFG80211_USE_KERNEL_REGDB_KEYS=y
 CONFIG_CFG80211_WEXT=y
 CONFIG_IWLWIFI=m
-CONFIG_MAC80211=m
 CONFIG_MAC80211_HAS_RC=y
+CONFIG_MAC80211=m
 CONFIG_MAC80211_RC_DEFAULT_MINSTREL=y
 CONFIG_MAC80211_RC_MINSTREL=y
 CONFIG_RT2800_LIB=m
@@ -2142,14 +2148,13 @@ CONFIG_RT2800USB_RT3573=y
 CONFIG_RT2800USB_RT35XX=y
 CONFIG_RT2800USB_RT53XX=y
 CONFIG_RT2800USB_RT55XX=y
-CONFIG_RT2X00=m
-CONFIG_RT2X00_LIB=m
 CONFIG_RT2X00_LIB_CRYPTO=y
 CONFIG_RT2X00_LIB_FIRMWARE=y
+CONFIG_RT2X00_LIB=m
 CONFIG_RT2X00_LIB_MMIO=m
 CONFIG_RT2X00_LIB_PCI=m
 CONFIG_RT2X00_LIB_USB=m
-CONFIG_WLAN=y
+CONFIG_RT2X00=m
 CONFIG_WLAN_VENDOR_ADMTEK=y
 CONFIG_WLAN_VENDOR_ATH=y
 CONFIG_WLAN_VENDOR_ATMEL=y
@@ -2170,6 +2175,7 @@ CONFIG_WLAN_VENDOR_SILABS=y
 CONFIG_WLAN_VENDOR_ST=y
 CONFIG_WLAN_VENDOR_TI=y
 CONFIG_WLAN_VENDOR_ZYDAS=y
+CONFIG_WLAN=y
 ```
 
 ## Docker Kernel Requirements
@@ -2202,6 +2208,7 @@ This is a focused list of important Docker-related kernel options, not an exhaus
 ## Disk Image Configuration
 
 ### genimage-uefi.cfg
+
 ```text
 image efi-part.vfat {
     vfat {
@@ -2217,25 +2224,11 @@ image efi-part.vfat {
     size = 256M
 }
 
-image docker-data.ext4 {
-    ext4 {
-        use-mke2fs = true
-        # -d seeds the filesystem from a host directory (no loop-mount required).
-        # UUID/label must match ravios-docker-data discovery.
-        extraargs = "-U 66666666-6666-6666-6666-666666666666 -d /workspace/output/images/docker-data-root"
-        label = "revayat"
-    }
-
-    size = 6601M
-}
-
 image disk.img {
     hdimage {
         partition-table-type = "gpt"
         align = "1M"
     }
-
-    size = 8G
 
     partition efi {
         image = "efi-part.vfat"
@@ -2245,17 +2238,11 @@ image disk.img {
 
     partition rootfs {
         partition-type-uuid = L
-        partition-uuid = 9e341bac-a2df-4e70-a208-6b18abb0e9ac
+        partition-uuid = 5cfb6e6b-f9b5-42bf-a28a-589609a5d5d0
         image = "rootfs.ext2"
-    }
-
-    partition docker-data {
-        partition-type-uuid = L
-        image = "docker-data.ext4"
     }
 }
 ```
-
 
 ## Inventory Sources
 

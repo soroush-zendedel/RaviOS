@@ -1,56 +1,61 @@
-# RaviOS Chromium (Docker)
+# RaviOS Chromium Bundle
 
-Minimal Chromium as a Wayland client. Auto-starts with the desktop session.
+Chromium is packaged as a RaviOS application Bundle and runs in Docker. The Wayland compositor (Niri) remains a native host process; Chromium connects to the host graphical session through the runtime's display resources.
 
-## Offline image artifact
+## Bundle files
 
-The Chromium image is kept outside the Buildroot rootfs overlay, alongside the other generated RaviOS artifacts.
+The source Bundle is maintained at:
 
-Run from the project root:
+```text
+artifacts/ravios-apps/chromium/
+├── app.json
+├── config/90-ravios-downloads.json
+└── image/image.tar          # optional offline image archive
+```
+
+The manifest currently sets `autostart` to `false`. Start Chromium explicitly from the target with:
+
+```bash
+chromium
+# or:
+ravi start chromium
+```
+
+## Prepare the image archive
+
+On a host with Docker, run the PowerShell preparation script:
 
 ```powershell
 .\docker\chromium\prepare-image.ps1
+# Force a rebuild and export:
+.\docker\chromium\prepare-image.ps1 -Force
 ```
 
-This builds (when needed) and saves the image to:
-
-`artifacts/ravios-chromium/image/ravios-chromium.tar`
-
-During the Buildroot post-build stage, `buildroot-external/board/ravios/x86_64/post-build.sh` copies that tar into the target root filesystem at:
-
-`/usr/share/ravios/docker-images/ravios-chromium.tar`
-
-The build fails with a clear error if the artifact is missing or empty, rather than silently producing an image without offline Chromium.
-
-Then build the system:
-
-```powershell
-.\build.ps1 -Target VMware -DockerData Create -DiskSize 8G
-```
-
-At boot, `S70ravios-chromium-image` loads the image into Docker before the desktop session starts. The `05-chromium.sh` session hook retains a fallback load if the image is not already present.
-
-## Manual build
+On Linux, the shell build helper is also available:
 
 ```sh
-docker/chromium/build.sh
+./docker/chromium/build.sh
 ```
 
-This builds the Docker image and saves the tar to the same `artifacts/ravios-chromium/image/` location.
+Both paths save the image archive to `artifacts/ravios-apps/chromium/image/image.tar`.
 
-## Runtime behaviour
+After preparing the Bundle, build and package RaviOS:
 
-- Foot: native host binary (session hook `10-foot.sh`)
-- Chromium: Docker container `ravios-chromium:latest` (session hook `05-chromium.sh`)
-- GPU: best-effort; full acceleration expected on real Intel/AMD hardware
+```bash
+./build.sh
+./scripts/package-install-payload.sh
+```
 
-## Host downloads
+The payload packager copies the host-side Bundle into the Docker Data seed tree. It is not copied into the RootFS image. See [Application management](../../docs/operations/application-management.md) and [Building RaviOS](../../docs/getting-started/building.md).
 
-Downloads are stored on the **Docker Data** partition (not RootFS):
+## Runtime and persistence
 
-- Docker volume: `ravios-data-chromium`
-- Real path: `/var/lib/docker/volumes/ravios-data-chromium/_data/Downloads`
-- Convenience symlink: `/Downloads` → that path
-- Container path: `/data/Downloads`
+- Container image: `ravios-chromium:latest`.
+- CLI alias: `chromium`.
+- Persistent Docker volume: `ravios-data-chromium`, mounted at `/data` in the container.
+- Browser profile, cache and downloads are stored in that volume.
+- The host exposes the volume's `Downloads` directory through `/Downloads` after Docker Data is mounted.
+- The manifest requests display, GPU and audio resources; actual acceleration depends on the host GPU, drivers and container device access.
+- The Bundle description specifies a non-root user and user-namespace sandbox; verify the effective sandbox and security options on the target rather than inferring them from the manifest alone.
 
-See `docs/development/chromium-host-downloads.md`.
+The actual runtime contract is defined by `app.json`, `app-runtime.sh` and the Bundle validator.

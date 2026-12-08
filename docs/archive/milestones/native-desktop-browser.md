@@ -15,7 +15,7 @@ This update records the work accumulated after the initial native Niri desktop m
 
 The supplied screenshot is included as a development artifact. It shows the Foot terminal on the left and a Chromium window displaying DuckDuckGo on the right.
 
-![RaviOS native desktop with Foot and Chromium](assets/native-desktop-chromium-2026-11-22.png)
+![RaviOS native desktop with Foot and Chromium](../../milestones/assets/native-desktop-chromium-2026-11-22.png)
 
 *User-provided development screenshot, 2026-11-22.*
 
