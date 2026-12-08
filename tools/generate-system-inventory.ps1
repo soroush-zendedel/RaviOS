@@ -136,12 +136,35 @@ try {
         "exec", $Container, "cat", "/workspace/output/.config"
     )
 
+    # Discover actual package build directories instead of assuming versions.
+    # Buildroot package versions change over time; hard-coded paths made the
+    # inventory generator fail after otherwise successful upgrades.
+    $BuildDirectoriesOutput = Get-DockerOutput @(
+        "exec", $Container, "find", "/workspace/output/build",
+        "-mindepth", "1", "-maxdepth", "1", "-type", "d"
+    )
+    $BuildDirectories = @(
+        $BuildDirectoriesOutput -split "`r?`n" |
+            Where-Object { $_ -and (Split-Path $_ -Leaf) -notlike "host-*" } |
+            ForEach-Object { Split-Path $_ -Leaf }
+    )
+
+    $KernelDirectory = $BuildDirectories |
+        Where-Object { $_ -match '^linux-\d' } |
+        Select-Object -First 1
+    $BusyBoxDirectory = $BuildDirectories |
+        Where-Object { $_ -match '^busybox-\d' } |
+        Select-Object -First 1
+
+    if (-not $KernelDirectory) { throw "Linux kernel build directory was not found in /workspace/output/build." }
+    if (-not $BusyBoxDirectory) { throw "BusyBox build directory was not found in /workspace/output/build." }
+
     $KernelConfig = Get-DockerOutput @(
-        "exec", $Container, "cat", "/workspace/output/build/linux-7.3.3/.config"
+        "exec", $Container, "cat", "/workspace/output/build/$KernelDirectory/.config"
     )
 
     $BusyBoxConfig = Get-DockerOutput @(
-        "exec", $Container, "cat", "/workspace/output/build/busybox-1.38.0/.config"
+        "exec", $Container, "cat", "/workspace/output/build/$BusyBoxDirectory/.config"
     )
 
     $PackageFileList = Get-DockerOutput @(
@@ -150,11 +173,6 @@ try {
 
     $BuildrootVersionOutput = Get-DockerOutput @(
         "exec", $Container, "grep", "^export BR2_VERSION :=", "/workspace/buildroot/Makefile"
-    )
-
-    $BuildDirectoriesOutput = Get-DockerOutput @(
-        "exec", $Container, "find", "/workspace/output/build",
-        "-mindepth", "1", "-maxdepth", "1", "-type", "d"
     )
 
     $BusyBoxLinksOutput = Get-DockerOutput @(
@@ -189,12 +207,6 @@ try {
     if ($BuildrootVersionOutput -match 'BR2_VERSION\s*:=\s*(\S+)') {
         $BuildrootVersion = $Matches[1]
     }
-
-    $BuildDirectories = @(
-        $BuildDirectoriesOutput -split "`r?`n" |
-            Where-Object { $_ -and (Split-Path $_ -Leaf) -notlike "host-*" } |
-            ForEach-Object { Split-Path $_ -Leaf }
-    )
 
     $PackageNames = @(
         $PackageFileList -split "`r?`n" |

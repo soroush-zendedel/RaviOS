@@ -38,6 +38,10 @@ DOCKERFILE="$PROJECT_ROOT/docker/development/Dockerfile"
 EXTERNAL_DESC="$PROJECT_ROOT/buildroot-external/external.desc"
 VERSION_FILE="$PROJECT_ROOT/buildroot-version.txt"
 ARTIFACTS_DIR="$PROJECT_ROOT/artifacts"
+LOG_DIR="$ARTIFACTS_DIR/logs"
+BUILD_ID="$(date "+%Y%m%d-%H%M%S")-$$"
+LOG_PATH="$LOG_DIR/build-$BUILD_ID.log"
+INVENTORY_GENERATOR="$PROJECT_ROOT/tools/generate-system-inventory.sh"
 INITIALIZER="/usr/local/bin/ravios-initialize-buildroot"
 EXTERNAL_DESC_IN_CONTAINER="/workspace/buildroot-external/external.desc"
 POST_BUILD_HOST="$PROJECT_ROOT/buildroot-external/board/ravios/x86_64/post-build.sh"
@@ -99,6 +103,24 @@ while [[ $# -gt 0 ]]; do
     *)                 die "Unknown option: $1 (try --help)" ;;
   esac
 done
+
+# ------------------------------------------------------------
+# Host-side build logging (Ubuntu)
+# ------------------------------------------------------------
+mkdir -p "$LOG_DIR"
+# Capture all stdout/stderr from this invocation while preserving live terminal output.
+exec > >(tee -a "$LOG_PATH") 2>&1
+
+finish_build_log() {
+  local rc=$?
+  trap - EXIT
+  printf '\n[%s] RaviOS build driver finished (exit code: %s)\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" "$rc"
+  exit "$rc"
+}
+trap finish_build_log EXIT
+
+info "Build ID    : $BUILD_ID"
+info "Build log   : $LOG_PATH"
 
 # ------------------------------------------------------------
 # Preconditions
@@ -381,6 +403,32 @@ show_status() {
 }
 
 # ------------------------------------------------------------
+# Generate system inventory from the final Buildroot output.
+# This is best-effort: a report-generation problem must not invalidate
+# an otherwise successful Buildroot build, and the previous report is kept.
+# ------------------------------------------------------------
+generate_system_inventory() {
+  info ""
+  info "Generating docs/system-inventory.md..."
+  if [[ ! -f "$INVENTORY_GENERATOR" ]]; then
+    warn "System inventory generator not found: $INVENTORY_GENERATOR"
+    return 0
+  fi
+  local inventory_disk_size="Automatic"
+  [[ "$DOCKER_DATA" == "Create" ]] && inventory_disk_size="$DISK_SIZE"
+
+  if "$INVENTORY_GENERATOR" \
+      "$BUILD_CONTAINER" \
+      "$BUILD_ID" \
+      "$DOCKER_DATA" \
+      "$inventory_disk_size"; then
+    info "System inventory updated: docs/system-inventory.md"
+  else
+    warn "System inventory generation failed; previous report, if any, was preserved."
+  fi
+}
+
+# ------------------------------------------------------------
 # Full Buildroot build (no physical disk, no VM)
 # ------------------------------------------------------------
 run_build() {
@@ -406,6 +454,8 @@ run_build() {
     O=/workspace/output \
     BR2_EXTERNAL=/workspace/buildroot-external \
     || die "RaviOS Buildroot build failed"
+
+  generate_system_inventory
 
   if docker exec "$BUILD_CONTAINER" test -s /workspace/output/images/disk.img 2>/dev/null; then
     local size
