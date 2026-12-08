@@ -14,10 +14,14 @@
 #   ./build.sh --refresh-config    # re-apply ravios_x86_64_defconfig and stop
 #   ./build.sh --clean             # remove per-build image products (disk.img etc.), keep caches
 #   ./build.sh --clean-rootfs      # also remove rootfs.ext2 / rootfs.ext4
-#   ./build.sh --export-image      # copy disk.img from volume to ./artifacts/disk.img
+#   ./build.sh --fresh             # HEAVY: clean-rootfs + make clean + defconfig + full rebuild
+#                                  # Only when you truly need a wipe of all package build trees
+#   ./build.sh --rebuild grub2     # LIGHT: refresh defconfig + rebuild listed packages + incremental make
+#   ./build.sh --rebuild grub2,linux
+#   ./build.sh --export-image      # copy optional disk.img to ./artifacts/disk.img (VM smoke only)
 #   ./build.sh --status            # show volumes, container, and key artifact presence
 #   ./build.sh --docker-data Create --disk-size 16G   # optional VM disk.img with embedded docker-data
-#   (default) Docker Data mode=None: small disk.img (EFI+rootfs only); bare-metal uses PARTLABEL install
+#   (default) Docker Data mode=None: bare-metal / oneclick path — rootfs+efi artifacts, no disk.img required
 #   ./build.sh --help
 #
 set -Eeuo pipefail
@@ -51,9 +55,11 @@ DO_UP=0
 DO_REFRESH_CONFIG=0
 DO_CLEAN=0
 DO_CLEAN_ROOTFS=0
+DO_FRESH=0
 DO_EXPORT=0
 DO_STATUS=0
 DO_BUILD=1
+REBUILD_PKGS=""
 DOCKER_DATA="None"
 DISK_SIZE="16G"
 BUILD_DISK_IMG=0
@@ -76,6 +82,14 @@ while [[ $# -gt 0 ]]; do
     --refresh-config)  DO_REFRESH_CONFIG=1; DO_BUILD=0; shift ;;
     --clean)           DO_CLEAN=1; DO_BUILD=0; shift ;;
     --clean-rootfs)    DO_CLEAN=1; DO_CLEAN_ROOTFS=1; DO_BUILD=0; shift ;;
+    --fresh)           DO_FRESH=1; DO_CLEAN=1; DO_CLEAN_ROOTFS=1; DO_REFRESH_CONFIG=1; DO_BUILD=1; shift ;;
+    --rebuild)
+      REBUILD_PKGS="${2:-}"
+      [[ -n "$REBUILD_PKGS" ]] || die "--rebuild needs a package name (e.g. grub2 or grub2,linux)"
+      DO_REFRESH_CONFIG=1
+      DO_BUILD=1
+      shift 2
+      ;;
     --export-image)    DO_EXPORT=1; DO_BUILD=0; shift ;;
     --status)          DO_STATUS=1; DO_BUILD=0; shift ;;
     --docker-data)     DOCKER_DATA="${2:-}"; shift 2 ;;
@@ -264,7 +278,45 @@ clean_ephemeral() {
 }
 
 # ------------------------------------------------------------
-# Export disk.img to host artifacts/ (read-only copy)
+# make clean inside Buildroot output (keeps /workspace/dl and ccache volumes)
+# Forces package reinstall on next build after .mk / overlay / kernel config edits.
+# ------------------------------------------------------------
+make_clean_output() {
+  info "Running Buildroot 'make clean' (dl + ccache volumes kept)..."
+  docker exec "$BUILD_CONTAINER" make -C /workspace/buildroot     O=/workspace/output     BR2_EXTERNAL=/workspace/buildroot-external     clean     || die "Buildroot make clean failed"
+  info "Buildroot output cleaned."
+}
+
+# Rebuild specific Buildroot packages then continue with incremental make.
+# Example: --rebuild grub2   or   --rebuild grub2,linux
+rebuild_packages() {
+  local list="$1"
+  local pkg
+  [[ -n "$list" ]] || return 0
+  info "Rebuilding selected packages (dirclean + rebuild): $list"
+  IFS=',' read -ra pkgs <<< "$list"
+  for pkg in "${pkgs[@]}"; do
+    pkg="$(echo "$pkg" | tr -d '[:space:]')"
+    [[ -n "$pkg" ]] || continue
+    info "--- $pkg-dirclean ---"
+    docker exec "$BUILD_CONTAINER" make -C /workspace/buildroot \
+      O=/workspace/output \
+      BR2_EXTERNAL=/workspace/buildroot-external \
+      "${pkg}-dirclean" \
+      || die "make ${pkg}-dirclean failed"
+    info "--- $pkg-rebuild ---"
+    docker exec "$BUILD_CONTAINER" make -C /workspace/buildroot \
+      O=/workspace/output \
+      BR2_EXTERNAL=/workspace/buildroot-external \
+      "${pkg}-rebuild" \
+      || die "make ${pkg}-rebuild failed"
+  done
+  info "Selected package rebuilds finished."
+}
+
+
+# ------------------------------------------------------------
+# Export disk.img to host artifacts/ (read-only copy) — optional VM smoke path
 # ------------------------------------------------------------
 export_image() {
   mkdir -p "$ARTIFACTS_DIR"
@@ -392,6 +444,20 @@ ensure_image
 ensure_container
 initialize_buildroot
 
+# --fresh: clean images + make clean + re-apply defconfig + full build (keep dl/ccache)
+if [[ "$DO_FRESH" -eq 1 ]]; then
+  info "=== FRESH build (clean-rootfs + make clean + refresh defconfig + build) ==="
+  info "Named volumes kept: ravios_buildroot-dl, ravios_buildroot-ccache, buildroot source"
+  clean_ephemeral
+  make_clean_output
+  apply_defconfig_if_needed 1
+  run_build
+  info ""
+  info "Fresh build done. Package with: ./scripts/package-install-payload.sh"
+  info "Or: sudo ./scripts/ravios-oneclick.sh --build-only / --update"
+  exit 0
+fi
+
 if [[ "$DO_CLEAN" -eq 1 ]]; then
   clean_ephemeral
   info "Clean finished. No build was performed."
@@ -400,8 +466,9 @@ fi
 
 apply_defconfig_if_needed "$DO_REFRESH_CONFIG"
 
-if [[ "$DO_REFRESH_CONFIG" -eq 1 ]]; then
-  info "RefreshConfig completed. Run without --refresh-config to build."
+# --refresh-config alone: stop here. Combined with --rebuild or normal build: continue.
+if [[ "$DO_REFRESH_CONFIG" -eq 1 && "$DO_BUILD" -eq 0 ]]; then
+  info "RefreshConfig completed. Run without --refresh-config to build, or use --rebuild <pkg>."
   exit 0
 fi
 
@@ -412,6 +479,13 @@ if [[ "$DO_UP" -eq 1 ]]; then
 fi
 
 if [[ "$DO_BUILD" -eq 1 ]]; then
+  if [[ -n "$REBUILD_PKGS" ]]; then
+    # Defconfig already applied above when DO_REFRESH_CONFIG=1
+    if [[ "$DO_REFRESH_CONFIG" -ne 1 ]]; then
+      apply_defconfig_if_needed 1
+    fi
+    rebuild_packages "$REBUILD_PKGS"
+  fi
   if [[ -f "$PROJECT_ROOT/scripts/make-image-tar.sh" ]]; then
     info "Note: offline app image seeds can be prepared with scripts/make-image-tar.sh when needed."
   fi
@@ -419,4 +493,4 @@ if [[ "$DO_BUILD" -eq 1 ]]; then
 fi
 
 info ""
-info "Done. Physical-disk installation remains a separate installer workflow."
+info "Done. For bare-metal install/update use: sudo ./scripts/ravios-oneclick.sh"

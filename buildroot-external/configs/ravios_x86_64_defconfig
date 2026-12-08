@@ -79,6 +79,9 @@ BR2_TARGET_ROOTFS_EXT2_SIZE="1333M"
 BR2_TARGET_GRUB2=y
 BR2_TARGET_GRUB2_X86_64_EFI=y
 BR2_TARGET_GRUB2_INSTALL_TOOLS=y
+# Embed chainload + search modules so other-OS menu entries work without
+# loading .mod files from the ESP (default EFI module set lacks chain/search).
+BR2_TARGET_GRUB2_BUILTIN_MODULES_EFI="boot linux ext2 fat squash4 part_msdos part_gpt normal efi_gop chain search search_fs_uuid search_label configfile reboot"
 BR2_PACKAGE_HOST_DOSFSTOOLS=y
 BR2_PACKAGE_HOST_GENIMAGE=y
 BR2_PACKAGE_HOST_MTOOLS=y

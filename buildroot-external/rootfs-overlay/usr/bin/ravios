@@ -32,44 +32,82 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 find_by_partlabel_suffix() {
-    lsblk -nrpo NAME,PARTLABEL 2>/dev/null | awk -v s="$1" '
+    # Prefer stable udev symlinks, then lsblk PARTLABEL scan.
+    local s="$1" p
+    for p in /dev/disk/by-partlabel/RAVIOS-*-"$s"; do
+        if [ -e "$p" ]; then
+            readlink -f "$p" 2>/dev/null || echo "$p"
+            return 0
+        fi
+    done
+    lsblk -nrpo NAME,PARTLABEL 2>/dev/null | awk -v s="$s" '
         $2 ~ ("^RAVIOS-[0-9A-Fa-f]+-" s "$") { print $1; exit }
     '
 }
 
 partuuid_of() {
-    lsblk -ndo PARTUUID "$1" 2>/dev/null | head -n1
+    lsblk -ndo PARTUUID "$1" 2>/dev/null | head -n1 | tr 'A-F' 'a-f'
+}
+
+norm_uuid() {
+    printf '%s' "$1" | tr 'A-F' 'a-f' | tr -d ' \n'
 }
 
 current_root_partuuid() {
     pu=""
+    # Parse kernel cmdline (GRUB uses root=PARTUUID=...)
     for tok in $(cat /proc/cmdline 2>/dev/null); do
         case "$tok" in
-            root=PARTUUID=*)
-                pu="${tok#root=PARTUUID=}"
+            root=PARTUUID=*|root=partuuid=*)
+                pu="${tok#root=}"
+                pu="${pu#PARTUUID=}"
+                pu="${pu#partuuid=}"
                 break
                 ;;
         esac
     done
     if [ -n "$pu" ]; then
-        printf '%s\n' "$pu"
+        norm_uuid "$pu"
+        echo
         return 0
     fi
+    # Fallback: block device currently mounted at /
     src="$(findmnt -n -o SOURCE / 2>/dev/null || true)"
     case "$src" in
         /dev/*)
             partuuid_of "$(readlink -f "$src" 2>/dev/null || echo "$src")"
+            return 0
             ;;
     esac
+    return 1
 }
 
 slot_of_partuuid() {
-    pu="$1"
+    pu="$(norm_uuid "$1")"
     a="$(find_by_partlabel_suffix ROOTA)"
     b="$(find_by_partlabel_suffix ROOTB)"
-    [ -n "$a" ] && [ "$(partuuid_of "$a")" = "$pu" ] && { echo a; return 0; }
-    [ -n "$b" ] && [ "$(partuuid_of "$b")" = "$pu" ] && { echo b; return 0; }
+    if [ -n "$a" ] && [ "$(partuuid_of "$a")" = "$pu" ]; then echo a; return 0; fi
+    if [ -n "$b" ] && [ "$(partuuid_of "$b")" = "$pu" ]; then echo b; return 0; fi
+    # Fallback: compare live root device path to ROOTA/ROOTB
+    src="$(findmnt -n -o SOURCE / 2>/dev/null || true)"
+    src="$(readlink -f "$src" 2>/dev/null || echo "$src")"
+    a_r="$(readlink -f "$a" 2>/dev/null || echo "$a")"
+    b_r="$(readlink -f "$b" 2>/dev/null || echo "$b")"
+    if [ -n "$src" ] && [ -n "$a_r" ] && [ "$src" = "$a_r" ]; then echo a; return 0; fi
+    if [ -n "$src" ] && [ -n "$b_r" ] && [ "$src" = "$b_r" ]; then echo b; return 0; fi
     echo unknown
+}
+
+# Resolve current slot with several methods (for confirm/switch/status).
+current_slot() {
+    cur_pu="$(current_root_partuuid 2>/dev/null || true)"
+    slot="$(slot_of_partuuid "${cur_pu:-}")"
+    if [ "$slot" = "a" ] || [ "$slot" = "b" ]; then
+        echo "$slot"
+        return 0
+    fi
+    echo unknown
+    return 1
 }
 
 ensure_state_mount() {
@@ -218,15 +256,61 @@ find_grub_cfg() {
     die "grub.cfg not found under EFI partition"
 }
 
-set_grub_root_partuuid() {
-    target_pu="$1"
+# Prefer multiboot menu: set default entry id (ravios-a / ravios-b).
+# Fall back to rewriting PARTUUID only if the new-style menu is absent.
+set_grub_default_slot() {
+    target_slot="$1"
+    target_pu="$2"
     cfg="$(find_grub_cfg)"
     tmp="${cfg}.tmp.$$"
-    sed "s/root=PARTUUID=[^ ]*/root=PARTUUID=${target_pu}/g" "$cfg" > "$tmp"
-    mv -f "$tmp" "$cfg"
-    sync
-    info "Updated GRUB: root=PARTUUID=$target_pu"
-    info "  ($cfg)"
+    case "$target_slot" in
+        a|A) def=ravios-a ;;
+        b|B) def=ravios-b ;;
+        *) def=ravios-a ;;
+    esac
+
+    if grep -q -- '--id ravios-a' "$cfg" 2>/dev/null && grep -q -- '--id ravios-b' "$cfg" 2>/dev/null; then
+        # New multiboot cfg: only change the default entry
+        sed "s/^set default=.*/set default=\"${def}\"/" "$cfg" > "$tmp"
+        # If no set default line, prepend one
+        if ! grep -q '^set default=' "$tmp" 2>/dev/null; then
+            { echo "set default=\"${def}\""; cat "$tmp"; } > "${tmp}.2"
+            mv -f "${tmp}.2" "$tmp"
+        fi
+        mv -f "$tmp" "$cfg"
+        sync
+        info "Updated GRUB default -> ${def} (slot ${target_slot})"
+        info "  ($cfg)"
+    else
+        # Legacy single-entry cfg
+        sed "s/root=PARTUUID=[^ ]*/root=PARTUUID=${target_pu}/g" "$cfg" > "$tmp"
+        mv -f "$tmp" "$cfg"
+        sync
+        info "Updated GRUB (legacy): root=PARTUUID=$target_pu"
+        info "  ($cfg)"
+    fi
+}
+
+# Back-compat name used by older call sites
+set_grub_root_partuuid() {
+    # When only PARTUUID is known, try to detect slot; else legacy rewrite.
+    target_pu="$1"
+    slot=""
+    a="$(find_by_partlabel_suffix ROOTA || true)"
+    b="$(find_by_partlabel_suffix ROOTB || true)"
+    [ -n "$a" ] && [ "$(partuuid_of "$a")" = "$target_pu" ] && slot=a
+    [ -n "$b" ] && [ "$(partuuid_of "$b")" = "$target_pu" ] && slot=b
+    if [ -n "$slot" ]; then
+        set_grub_default_slot "$slot" "$target_pu"
+    else
+        cfg="$(find_grub_cfg)"
+        tmp="${cfg}.tmp.$$"
+        sed "s/root=PARTUUID=[^ ]*/root=PARTUUID=${target_pu}/g" "$cfg" > "$tmp"
+        mv -f "$tmp" "$cfg"
+        sync
+        info "Updated GRUB: root=PARTUUID=$target_pu"
+        info "  ($cfg)"
+    fi
 }
 
 cmd_status() {
@@ -236,7 +320,7 @@ cmd_status() {
     state_dev="$(find_by_partlabel_suffix STATE || true)"
     docker_dev="$(find_by_partlabel_suffix DOCKER || true)"
     cur_pu="$(current_root_partuuid || true)"
-    cur_slot="$(slot_of_partuuid "${cur_pu:-}")"
+    cur_slot="$(current_slot || true)"
 
     echo "=== RaviOS status ==="
     echo "Current root PARTUUID: ${cur_pu:-unknown}"
@@ -311,7 +395,7 @@ cmd_switch() {
         ask_yes "Switch boot to slot $target and reboot now?" || { echo "Cancelled."; return 0; }
     fi
 
-    set_grub_root_partuuid "$tpu"
+    set_grub_default_slot "$target" "$tpu"
 
     ensure_state_mount
     read_state_fields
@@ -336,8 +420,15 @@ cmd_switch() {
 cmd_confirm() {
     need_root
     cur_pu="$(current_root_partuuid || true)"
-    cur_slot="$(slot_of_partuuid "${cur_pu:-}")"
-    [ "$cur_slot" = "a" ] || [ "$cur_slot" = "b" ] || die "cannot determine current slot"
+    cur_slot="$(current_slot || true)"
+    if [ "$cur_slot" != "a" ] && [ "$cur_slot" != "b" ]; then
+        a="$(find_by_partlabel_suffix ROOTA || true)"
+        b="$(find_by_partlabel_suffix ROOTB || true)"
+        echo "DEBUG: cmdline=$(cat /proc/cmdline 2>/dev/null)"
+        echo "DEBUG: root_PARTUUID=${cur_pu:-<none>}  ROOTA=${a:-?} pu=$(partuuid_of "${a:-}" 2>/dev/null)  ROOTB=${b:-?} pu=$(partuuid_of "${b:-}" 2>/dev/null)"
+        echo "DEBUG: findmnt /=$(findmnt -n -o SOURCE / 2>/dev/null)"
+        die "cannot determine current slot (need root=PARTUUID=... matching ROOTA/ROOTB)"
+    fi
 
     ensure_state_mount
     read_state_fields

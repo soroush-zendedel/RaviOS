@@ -23,12 +23,14 @@ PAYLOAD=""
 DRY_RUN=0
 CONFIRM_TOKEN=""
 SLOT="a"   # a | b | both
+SLOT_TAG=""  # optional human label for written slot(s)
 
 EFI_MNT=""
 DMNT=""
 
 die() { echo "ERROR: $*" >&2; exit "${2:-1}"; }
 info() { echo "$*"; }
+warn() { echo "WARNING: $*" >&2; }
 need_cmd() { command -v "$1" >/dev/null 2>&1 || die "missing command: $1"; }
 
 cleanup() {
@@ -62,6 +64,7 @@ while [[ $# -gt 0 ]]; do
     --dry-run) DRY_RUN=1; shift ;;
     --confirm-token) CONFIRM_TOKEN="${2:-}"; shift 2 ;;
     --slot) SLOT="${2:-}"; shift 2 ;;
+    --tag) SLOT_TAG="${2:-}"; shift 2 ;;
     -h|--help) usage ;;
     *) die "unknown option: $1" 2 ;;
   esac
@@ -204,47 +207,166 @@ get_slot_fsuuid() {
   echo "$fsuuid"
 }
 
-sync_grub_target_slot() {
-  local grub_cfg="$1"
-  local target_slot
-  local target_partuuid
-  local target_dev
-  local target_fsuuid
+# ---------------------------------------------------------------------------
+# Slot display tags (A/B stay the real ids; tags are labels for GRUB / operators)
+# Host file: artifacts/slot-meta-<install_id>.json
+# ---------------------------------------------------------------------------
+slot_meta_path() {
+  echo "$PROJECT_ROOT/artifacts/slot-meta-${INSTALL_ID}.json"
+}
 
-  [[ -f "$grub_cfg" ]] || {
-    info "  No EFI/BOOT/grub.cfg found; skipping automatic GRUB UUID sync."
-    return 0
-  }
+load_update_slot_tags() {
+  # Sets TAG_A TAG_B. Updates meta for slots being written this run.
+  local path payload_base auto_tag
+  path="$(slot_meta_path)"
+  payload_base="$(basename "$PAYLOAD")"
+  auto_tag="$SLOT_TAG"
+  if [[ -z "$auto_tag" ]]; then
+    auto_tag="$(printf '%s' "$payload_base" | sed -n 's/^install-payload-\([0-9]\{8\}-[0-9]\{6\}\).*/\1/p')"
+    [[ -n "$auto_tag" ]] || auto_tag="$(date -u +%Y%m%d-%H%M)"
+  fi
 
-  target_slot="$(resolve_target_boot_slot)"
-  target_partuuid="$(get_slot_partuuid "$target_slot")"
-  target_dev="$(get_slot_dev "$target_slot")"
-  target_fsuuid="$(get_slot_fsuuid "$target_slot" "$target_dev")"
+  eval "$(python3 - "$path" "$INSTALL_ID" "$SLOT" "$auto_tag" "$payload_base" <<'PY'
+import json, sys, os, datetime
+path, install_id, slot, tag, payload = sys.argv[1:6]
+meta = {"install_id": install_id, "slots": {"a": {}, "b": {}}}
+if os.path.isfile(path):
+    try:
+        meta.update(json.load(open(path, encoding="utf-8")))
+    except Exception:
+        pass
+meta["install_id"] = install_id
+meta.setdefault("slots", {})
+for s in ("a", "b"):
+    meta["slots"].setdefault(s, {})
+now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+targets = ["a", "b"] if slot == "both" else [slot]
+for s in targets:
+    meta["slots"][s] = {
+        "tag": tag,
+        "updated_at": now,
+        "payload": payload,
+    }
+parent = os.path.dirname(path)
+if parent:
+    os.makedirs(parent, exist_ok=True)
+tmp = path + ".tmp"
+with open(tmp, "w", encoding="utf-8") as f:
+    json.dump(meta, f, indent=2)
+    f.write("\n")
+os.replace(tmp, path)
+ta = (meta.get("slots") or {}).get("a") or {}
+tb = (meta.get("slots") or {}).get("b") or {}
+def shq(s):
+    return "'" + str(s).replace("'", "'\"'\"'") + "'"
+print("TAG_A=%s" % shq(ta.get("tag") or "untagged"))
+print("TAG_B=%s" % shq(tb.get("tag") or "untagged"))
+PY
+)"
+  info "Slot tags: A='${TAG_A}'  B='${TAG_B}'"
+}
 
-  [[ -n "$target_partuuid" ]] || die "missing target PARTUUID for slot ${target_slot}"
 
-  if (( DRY_RUN == 1 )); then
-    info "  - sync $grub_cfg -> slot=${target_slot} PARTUUID=${target_partuuid} FSUUID=${target_fsuuid:-<none>}"
+# Ensure GRUB chainload modules exist on RaviOS EFI (for Ubuntu/Windows menu entries).
+# Prefer modules shipped in the payload; fall back to the Ubuntu host's grub modules.
+install_grub_chain_modules() {
+  local efi_root="$1"
+  local dst="$efi_root/EFI/BOOT/x86_64-efi"
+  local src=""
+  local m
+
+  mkdir -p "$dst" 2>/dev/null || sudo mkdir -p "$dst"
+
+  # ONLY use modules shipped with this RaviOS payload (same GRUB version as bootx64.efi).
+  # Ubuntu host modules are often a different GRUB version and will NOT load (file not found /
+  # version mismatch). Build with BR2_TARGET_GRUB2_BUILTIN_MODULES_EFI including chain+search.
+  if [[ -d "$EFI_SRC/EFI/BOOT/x86_64-efi" ]]; then
+    src="$EFI_SRC/EFI/BOOT/x86_64-efi"
+  else
+    warn "  Payload has no EFI/BOOT/x86_64-efi modules. Rebuild grub2 with chain/search builtin"
+    warn "  (see ravios_x86_64_defconfig BR2_TARGET_GRUB2_BUILTIN_MODULES_EFI) and repackage."
     return 0
   fi
 
-  sudo cp --no-preserve=ownership,mode,timestamps "$grub_cfg" "${grub_cfg}.bak.$(date +%Y%m%d-%H%M%S)"
-  sudo python3 - "$grub_cfg" "$target_partuuid" "$target_fsuuid" <<'PY'
-import re, sys
-
-path, partuuid, fsuuid = sys.argv[1:4]
-with open(path, "r", encoding="utf-8", errors="replace") as f:
-    text = f.read()
-
-text = re.sub(r"PARTUUID=[0-9a-fA-F-]+", f"PARTUUID={partuuid}", text)
-if fsuuid:
-    text = re.sub(r"(--fs-uuid\s+)(?:\$\([^)]+\)|[^\s]+)", rf"\g<1>{fsuuid}", text)
-
-with open(path, "w", encoding="utf-8") as f:
-    f.write(text)
-PY
-  info "  Synced GRUB config for slot '${target_slot}' (PARTUUID=${target_partuuid}${target_fsuuid:+, FSUUID=${target_fsuuid}})."
+  for m in chain search search_fs_uuid search_label search_fs_file \
+           part_gpt part_msdos fat normal configfile efi_gop linux boot reboot \
+           echo test true gzio ext2; do
+    if [[ -f "$src/$m.mod" ]]; then
+      sudo cp --no-preserve=ownership,mode,timestamps "$src/$m.mod" "$dst/" 2>/dev/null \
+        || cp --no-preserve=ownership,mode,timestamps "$src/$m.mod" "$dst/" 2>/dev/null \
+        || true
+    fi
+  done
+  if [[ -f "$dst/chain.mod" && -f "$dst/search_fs_uuid.mod" ]]; then
+    info "  GRUB chainload modules ready under EFI/BOOT/x86_64-efi/"
+  else
+    warn "  chain.mod / search_fs_uuid.mod still missing after copy — Ubuntu entry may fail"
+  fi
 }
+
+sync_grub_target_slot() {
+  local grub_cfg="$1"
+  local target_slot
+  local pu_a pu_b
+  local efi_root=""
+
+  target_slot="$(resolve_target_boot_slot)"
+  pu_a="$(get_slot_partuuid a)"
+  pu_b="$(get_slot_partuuid b)"
+  [[ -n "$pu_a" && -n "$pu_b" ]] || die "missing ROOTA/ROOTB PARTUUID for GRUB menu"
+
+  TAG_A="${TAG_A:-}"
+  TAG_B="${TAG_B:-}"
+  if [[ -z "${TAG_A}" || -z "${TAG_B}" ]]; then
+    load_update_slot_tags
+  fi
+
+  # ASCII-only tags for GRUB cfg (avoid UTF-8 issues in some GRUB builds)
+  local tag_a_s tag_b_s
+  tag_a_s="$(printf '%s' "${TAG_A:-untagged}" | tr -cd 'A-Za-z0-9._+-')"
+  tag_b_s="$(printf '%s' "${TAG_B:-untagged}" | tr -cd 'A-Za-z0-9._+-')"
+  [[ -n "$tag_a_s" ]] || tag_a_s="untagged"
+  [[ -n "$tag_b_s" ]] || tag_b_s="untagged"
+
+  if (( DRY_RUN == 1 )); then
+    info "  - write safe grub.cfg default=slot ${target_slot} A=${pu_a} (${tag_a_s}) B=${pu_b} (${tag_b_s})"
+    return 0
+  fi
+
+  sudo mkdir -p "$(dirname "$grub_cfg")"
+  if [[ -f "$grub_cfg" ]]; then
+    sudo cp --no-preserve=ownership,mode,timestamps "$grub_cfg" "${grub_cfg}.bak.$(date +%Y%m%d-%H%M%S)" || true
+  fi
+
+  # Numeric default is the most compatible with minimal Buildroot GRUB.
+  local def_idx=0
+  [[ "$target_slot" == "b" ]] && def_idx=1
+
+  # Write a minimal, known-good menu: RaviOS A/B only.
+  # Other-OS chainload is intentionally omitted until bootx64.efi embeds chain/search
+  # AND is verified; broken chainload entries previously confused GRUB root and recovery.
+  local tmp
+  tmp="$(mktemp)"
+  cat > "$tmp" <<EOF
+# RaviOS GRUB — generated by install-ravios-payload.sh (safe mode)
+# Do not rely on chainload modules here; use firmware boot menu for Ubuntu/Windows.
+set default=${def_idx}
+set timeout=8
+
+menuentry "RaviOS A (${tag_a_s})" {
+    linux /bzImage root=PARTUUID=${pu_a} rootwait console=tty1
+}
+
+menuentry "RaviOS B (${tag_b_s})" {
+    linux /bzImage root=PARTUUID=${pu_b} rootwait console=tty1
+}
+EOF
+
+  sudo cp --no-preserve=ownership,mode,timestamps "$tmp" "$grub_cfg"
+  rm -f "$tmp"
+  info "  Wrote safe GRUB menu (default index ${def_idx} = slot ${target_slot}; A/B only, no chainload)"
+}
+
 
 info "=== Phase 4b payload install ==="
 info "  install_id: $INSTALL_ID"
@@ -306,9 +428,9 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
   info "  - copy $EFI_SRC -> $EFI_DEV (FAT-safe copy without POSIX ownership/mode preserve, preserve /ravios/identity.json)"
   sync_grub_target_slot "$EFI_SRC/EFI/BOOT/grub.cfg"
   case "$SLOT" in
-    a) info "  - dd $ROOTFS_FILE -> $ROOTA_DEV" ;;
-    b) info "  - dd $ROOTFS_FILE -> $ROOTB_DEV" ;;
-    both) info "  - dd $ROOTFS_FILE -> $ROOTA_DEV and $ROOTB_DEV" ;;
+    a) info "  - dd $ROOTFS_FILE -> $ROOTA_DEV + e2fsck/resize2fs" ;;
+    b) info "  - dd $ROOTFS_FILE -> $ROOTB_DEV + e2fsck/resize2fs" ;;
+    both) info "  - dd $ROOTFS_FILE -> $ROOTA_DEV and $ROOTB_DEV + e2fsck/resize2fs" ;;
   esac
   info "  - optional docker-data-seed if present"
   info "Nothing written."
@@ -352,6 +474,22 @@ else
 fi
 
 sync
+
+# Critical: GRUB looks for /bzImage on the RaviOS ESP root
+if [[ ! -f "$EFI_MNT/bzImage" ]]; then
+  info "  bzImage missing on ESP — restoring from payload"
+  if [[ -f "$EFI_SRC/bzImage" ]]; then
+    sudo cp --no-preserve=ownership,mode,timestamps "$EFI_SRC/bzImage" "$EFI_MNT/bzImage"
+  elif [[ -f "$PAYLOAD/efi/bzImage" ]]; then
+    sudo cp --no-preserve=ownership,mode,timestamps "$PAYLOAD/efi/bzImage" "$EFI_MNT/bzImage"
+  else
+    die "bzImage not found in payload efi/; cannot boot RaviOS from GRUB"
+  fi
+fi
+if [[ ! -f "$EFI_MNT/EFI/BOOT/bootx64.efi" ]]; then
+  die "bootx64.efi missing on ESP after EFI install"
+fi
+info "  ESP has bzImage ($(stat -c%s "$EFI_MNT/bzImage" 2>/dev/null || echo ?) bytes) and bootx64.efi"
 sudo umount "$EFI_MNT"
 rmdir "$EFI_MNT"
 EFI_MNT=""
@@ -371,6 +509,20 @@ write_rootfs() {
       rootfs-a) sudo e2label "$dev" "RAVIOS-ROOTA" 2>/dev/null || true ;;
       rootfs-b) sudo e2label "$dev" "RAVIOS-ROOTB" 2>/dev/null || true ;;
     esac
+  fi
+  # Expand the filesystem to fill the (usually larger) partition so GParted
+  # no longer reports hundreds of MiB of unallocated space inside the partition.
+  if command -v e2fsck >/dev/null 2>&1 && command -v resize2fs >/dev/null 2>&1; then
+    info "  Expanding filesystem on $label to fill partition..."
+    # Force check first; -y answers yes to fixes. Non-zero is tolerated after a fresh dd.
+    sudo e2fsck -f -y "$dev" >/dev/null 2>&1 || true
+    if sudo resize2fs "$dev"; then
+      info "  $label filesystem expanded."
+    else
+      info "  WARNING: resize2fs failed on $dev (filesystem may remain smaller than partition)"
+    fi
+  else
+    info "  WARNING: e2fsck/resize2fs not found; filesystem may not fill the partition"
   fi
   info "  $label write complete."
 }

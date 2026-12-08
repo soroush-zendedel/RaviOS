@@ -108,6 +108,33 @@ sed "s/ROOT_PARTUUID/$ROOT_PARTUUID/g" \
     "$BOARD_DIR/grub-uefi.cfg" \
     > "$BINARIES_DIR/efi-part/EFI/BOOT/grub.cfg"
 
+# Ship GRUB loadable modules next to bootx64.efi so insmod chain/search_* works
+# even if a given module was not embedded into the EFI image.
+echo "===== Installing GRUB EFI modules for chainload (other OS) ====="
+GRUB_MOD_SRC="${TARGET_DIR}/usr/lib/grub/x86_64-efi"
+GRUB_MOD_DST="${BINARIES_DIR}/efi-part/EFI/BOOT/x86_64-efi"
+if [ -d "$GRUB_MOD_SRC" ]; then
+    mkdir -p "$GRUB_MOD_DST"
+    for m in \
+        chain search search_fs_uuid search_label search_fs_file \
+        part_gpt part_msdos fat normal configfile \
+        efi_gop efi_uga linux boot reboot echo test true \
+        gzio xzio lzopio ext2
+    do
+        if [ -f "${GRUB_MOD_SRC}/${m}.mod" ]; then
+            cp -f "${GRUB_MOD_SRC}/${m}.mod" "${GRUB_MOD_DST}/"
+        fi
+    done
+    if [ -f "${GRUB_MOD_SRC}/../fonts/unicode.pf2" ]; then
+        mkdir -p "${BINARIES_DIR}/efi-part/EFI/BOOT/fonts"
+        cp -f "${GRUB_MOD_SRC}/../fonts/unicode.pf2" "${BINARIES_DIR}/efi-part/EFI/BOOT/fonts/" || true
+    fi
+    echo "GRUB modules installed under EFI/BOOT/x86_64-efi/:"
+    ls -1 "$GRUB_MOD_DST" | sed 's/^/  /' || true
+else
+    echo "WARNING: ${GRUB_MOD_SRC} not found — other-OS chainload may fail until GRUB tools/modules are built." >&2
+fi
+
 # ----------------------------------------------------------------------
 # Prepare Docker Data seed tree on the normal filesystem (no loop mount).
 # mke2fs -d will copy this tree into docker-data.ext4 during genimage.

@@ -74,4 +74,33 @@ ensure_rootfs_group audio 29
 ensure_rootfs_group pipewire 122
 ensure_rootfs_group input 104
 
+# ------------------------------------------------------------
+# Prune JetBrains Mono Nerd Font to the styles foot.ini actually uses.
+# Safety net: even if the package installed the full upstream set
+# (e.g. stale Buildroot stamp), the rootfs image stays small.
+# ------------------------------------------------------------
+FONT_DIR="$TARGET_DIR/usr/share/fonts/truetype/jetbrains-mono-nerd"
+if [ -d "$FONT_DIR" ]; then
+    echo "===== Pruning jetbrains-mono-nerd fonts (keep Regular/Bold/Italic only) ====="
+    kept=0
+    for f in \
+        JetBrainsMonoNerdFont-Regular.ttf \
+        JetBrainsMonoNerdFont-Bold.ttf \
+        JetBrainsMonoNerdFont-Italic.ttf \
+        JetBrainsMonoNerdFont-BoldItalic.ttf
+    do
+        if [ -f "$FONT_DIR/$f" ]; then
+            kept=$((kept + 1))
+        fi
+    done
+    # Remove everything that is not on the keep list
+    find "$FONT_DIR" -type f \( -name '*.ttf' -o -name '*.otf' \) ! -name 'JetBrainsMonoNerdFont-Regular.ttf' \
+        ! -name 'JetBrainsMonoNerdFont-Bold.ttf' \
+        ! -name 'JetBrainsMonoNerdFont-Italic.ttf' \
+        ! -name 'JetBrainsMonoNerdFont-BoldItalic.ttf' \
+        -print -delete 2>/dev/null || true
+    remaining=$(find "$FONT_DIR" -type f \( -name '*.ttf' -o -name '*.otf' \) 2>/dev/null | wc -l | tr -d ' ')
+    echo "  kept $remaining font file(s) under jetbrains-mono-nerd (expected 4)"
+fi
+
 echo "===== post-build completed (lean rootfs) ====="

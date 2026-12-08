@@ -10,7 +10,7 @@
 # After success you typically only reboot (and pick RaviOS in firmware if needed).
 #
 # Safety:
-#   - No disk writes without interactive "yes"
+#   - No disk writes without interactive "yes" (or explicit --yes)
 #   - Underlying scripts still require their confirm tokens
 #   - Ubuntu partitions are never resized/deleted by this flow
 #
@@ -21,6 +21,15 @@
 #   sudo ./scripts/ravios-oneclick.sh --update          # A/B inactive slot only
 #   sudo ./scripts/ravios-oneclick.sh --install-only    # full install on free space
 #   sudo ./scripts/ravios-oneclick.sh --uninstall
+#   sudo ./scripts/ravios-oneclick.sh --clean           # build.sh --clean + --clean-rootfs
+#   sudo ./scripts/ravios-oneclick.sh --clean --yes     # same, no prompts
+#   sudo ./scripts/ravios-oneclick.sh --fresh           # clean+make clean+defconfig+build+package
+#   sudo ./scripts/ravios-oneclick.sh --fresh --yes     # same, no prompts (keeps dl/ccache)
+#   sudo ./scripts/ravios-oneclick.sh --update --yes    # A/B update, no prompts
+#   sudo ./scripts/ravios-oneclick.sh --update --build --yes  # rebuild then update
+#   sudo ./scripts/ravios-oneclick.sh --update --payload artifacts/install-payload-...
+#   sudo ./scripts/ravios-oneclick.sh --update --yes --tag "nightly-gpu"
+#   sudo ./scripts/ravios-oneclick.sh --build-only --yes --rebuild-pkg grub2
 # =============================================================================
 set -Eeuo pipefail
 
@@ -38,8 +47,25 @@ hdr()  { echo; echo "======== $* ========"; echo; }
 
 need_cmd() { command -v "$1" >/dev/null 2>&1 || die "missing command: $1"; }
 
+# Non-interactive: --yes answers every confirmation with yes (still prints progress).
+ASSUME_YES=0
+# Force a Buildroot rebuild before update/install (useful with --yes).
+FORCE_BUILD=0
+# Optional: run build.sh cleans before the selected action.
+DO_CLEAN=0
+# Optional explicit payload directory (skips interactive picker).
+PAYLOAD_OVERRIDE=""
+# Optional human label for the rootfs slot written by update/install (shown in GRUB).
+SLOT_TAG=""
+IDENTITY_OVERRIDE=""
+REBUILD_PKGS=""
+
 ask_yes() {
   local prompt="$1" ans
+  if [[ "${ASSUME_YES}" -eq 1 ]]; then
+    info "(--yes) ${prompt} → yes"
+    return 0
+  fi
   while true; do
     read -r -p "$prompt [yes/no]: " ans
     case "${ans,,}" in
@@ -50,7 +76,21 @@ ask_yes() {
   done
 }
 
-MODE="menu"   # menu | full | build-only | install-only | update | status | uninstall
+# Optional actions: Enter / empty = no (less friction on the common path)
+ask_yes_default_no() {
+  local prompt="$1" ans
+  if [[ "${ASSUME_YES}" -eq 1 ]]; then
+    info "(--yes) ${prompt} → yes"
+    return 0
+  fi
+  read -r -p "$prompt [yes/N]: " ans
+  case "${ans,,}" in
+    yes|y) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+MODE="menu"   # menu | full | build-only | install-only | update | status | uninstall | clean | fresh
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --build-only)   MODE="build-only"; shift ;;
@@ -59,13 +99,42 @@ while [[ $# -gt 0 ]]; do
     --status)       MODE="status"; shift ;;
     --uninstall)    MODE="uninstall"; shift ;;
     --full)         MODE="full"; shift ;;
+    --fresh)        MODE="fresh"; shift ;;
+    --clean)        DO_CLEAN=1; shift ;;
+    --yes|-y)       ASSUME_YES=1; shift ;;
+    --build)        FORCE_BUILD=1; shift ;;
+    --payload)
+      PAYLOAD_OVERRIDE="${2:-}"
+      [[ -n "$PAYLOAD_OVERRIDE" ]] || die "--payload needs a directory path" 2
+      shift 2
+      ;;
+    --tag)
+      SLOT_TAG="${2:-}"
+      [[ -n "$SLOT_TAG" ]] || die "--tag needs a non-empty label" 2
+      shift 2
+      ;;
+    --identity)
+      IDENTITY_OVERRIDE="${2:-}"
+      [[ -n "$IDENTITY_OVERRIDE" && -f "$IDENTITY_OVERRIDE" ]] || die "--identity needs an existing json file"
+      shift 2
+      ;;
+    --rebuild-pkg)
+      REBUILD_PKGS="${2:-}"
+      [[ -n "$REBUILD_PKGS" ]] || die "--rebuild-pkg needs a name (e.g. grub2)"
+      shift 2
+      ;;
     -h|--help)
-      sed -n '1,28p' "$0" | tail -n +2
+      sed -n '1,45p' "$0" | tail -n +2
       exit 0
       ;;
     *) die "unknown option: $1 (try --help)" 2 ;;
   esac
 done
+
+# Bare --clean (no other action) → clean-only mode
+if [[ "$DO_CLEAN" -eq 1 && "$MODE" == "menu" ]]; then
+  MODE="clean"
+fi
 
 need_cmd docker
 need_cmd python3
@@ -88,7 +157,9 @@ run_as_user() {
 # Discovery helpers
 # ---------------------------------------------------------------------------
 list_ravios_identities() {
-  find "$ARTIFACTS" -maxdepth 1 -type f -name 'install-identity-*.json' 2>/dev/null | sort
+  # Prefer mtime order (newest last) so fallbacks are sensible.
+  find "$ARTIFACTS" -maxdepth 1 -type f -name 'install-identity-*.json' -printf '%T@\t%p\n' 2>/dev/null \
+    | sort -n | cut -f2-
 }
 
 find_live_ravios_partlabels() {
@@ -97,12 +168,153 @@ find_live_ravios_partlabels() {
   '
 }
 
+# True when RaviOS GPT labels exist on a real block device (identity file optional).
 ravios_seems_installed() {
-  local live idf
+  local live
   live="$(find_live_ravios_partlabels)"
-  idf="$(latest_identity)"
-  [[ -n "$live" && -n "$idf" && -f "$idf" ]]
+  [[ -n "$live" ]]
 }
+
+# Select identity that matches *live* RaviOS partitions on this machine.
+# Priority:
+#   1) JSON whose partitions.*.partuuid match lsblk PARTUUIDs
+#   2) JSON whose install_id / partlabel matches live RAVIOS-<id8>-* labels
+#   3) Newest identity file by mtime (last resort)
+latest_identity() {
+  if [[ -n "${IDENTITY_OVERRIDE:-}" && -f "$IDENTITY_OVERRIDE" ]]; then
+    echo "$IDENTITY_OVERRIDE"
+    return 0
+  fi
+  # Prefer identity matching live PARTUUIDs; recover from RaviOS EFI if host file missing.
+  local found
+  found="$(python3 - "$ARTIFACTS" <<'PY'
+import json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+artifacts = Path(sys.argv[1])
+artifacts.mkdir(parents=True, exist_ok=True)
+files = sorted(
+    artifacts.glob("install-identity-*.json"),
+    key=lambda p: p.stat().st_mtime if p.is_file() else 0,
+)
+
+live_pu = {}
+live_labels = set()
+live_id8 = None
+efi_dev = None
+try:
+    out = subprocess.check_output(
+        ["lsblk", "-nrpo", "NAME,PARTLABEL,PARTUUID"],
+        text=True, stderr=subprocess.DEVNULL,
+    )
+except Exception:
+    out = ""
+for line in out.splitlines():
+    parts = line.split()
+    if len(parts) < 3:
+        continue
+    name, label, pu = parts[0], parts[1], parts[2].lower()
+    if not label.startswith("RAVIOS-"):
+        continue
+    live_labels.add(label)
+    role = label.rsplit("-", 1)[-1]
+    live_pu[role] = pu
+    if role == "EFI":
+        efi_dev = name
+    segs = label.split("-")
+    if len(segs) >= 3 and live_id8 is None:
+        live_id8 = segs[1].lower()
+
+role_to_key = {
+    "EFI": "efi",
+    "ROOTA": "rootfs-a",
+    "ROOTB": "rootfs-b",
+    "STATE": "persistent-state",
+    "DOCKER": "docker-data",
+}
+
+def load(path):
+    try:
+        return json.load(open(path, encoding="utf-8"))
+    except Exception:
+        return None
+
+def score(path):
+    d = load(path)
+    if not d:
+        return -1
+    parts = d.get("partitions") or {}
+    hits = 0
+    for role, key in role_to_key.items():
+        exp = (parts.get(key) or {}).get("partuuid") or ""
+        if exp and live_pu.get(role) and exp.lower() == live_pu[role]:
+            hits += 1
+    return hits
+
+if not files and efi_dev:
+    mnt = tempfile.mkdtemp(prefix="ravios-efi-id-")
+    try:
+        r = subprocess.run(
+            ["mount", "-t", "vfat", "-o", "ro,nosuid,nodev,noexec", efi_dev, mnt],
+            capture_output=True, text=True,
+        )
+        if r.returncode != 0:
+            r = subprocess.run(
+                ["mount", "-o", "ro", efi_dev, mnt],
+                capture_output=True, text=True,
+            )
+        id_src = Path(mnt) / "ravios" / "identity.json"
+        if r.returncode == 0 and id_src.is_file():
+            d = load(id_src)
+            iid = (d or {}).get("install_id") or "recovered"
+            dest = artifacts / ("install-identity-%s.json" % iid)
+            dest.write_text(id_src.read_text(encoding="utf-8", errors="replace"), encoding="utf-8")
+            files = [dest]
+            print("Recovered identity from EFI -> %s" % dest, file=sys.stderr)
+    finally:
+        subprocess.run(["umount", mnt], capture_output=True)
+        try:
+            os.rmdir(mnt)
+        except OSError:
+            pass
+
+if not files:
+    sys.exit(0)
+
+best, best_hits = None, 0
+for path in files:
+    h = score(path)
+    if h > best_hits:
+        best_hits, best = h, path
+if best is not None and best_hits > 0:
+    print(best)
+    sys.exit(0)
+
+if live_id8:
+    for path in reversed(files):
+        d = load(path)
+        if not d:
+            continue
+        iid = str(d.get("install_id") or "").lower().replace("-", "")
+        if iid.startswith(live_id8):
+            print(path)
+            sys.exit(0)
+        lab = ((d.get("partitions") or {}).get("efi") or {}).get("partlabel") or ""
+        if lab and lab in live_labels:
+            print(path)
+            sys.exit(0)
+
+print(files[-1])
+PY
+)"
+  if [[ -n "$found" && -f "$found" ]]; then
+    echo "$found"
+    return 0
+  fi
+  # No identity: empty stdout, success exit (callers check -f). Avoids set -e abort.
+  return 0
+}
+
 
 find_best_free_disk() {
   local min_bytes=$((6 * 1024 * 1024 * 1024))
@@ -143,10 +355,6 @@ PY
 
 latest_payload_dir() {
   find "$ARTIFACTS" -maxdepth 1 -type d -name 'install-payload-*' 2>/dev/null | sort | tail -n1
-}
-
-latest_identity() {
-  list_ravios_identities | tail -n1
 }
 
 
@@ -269,53 +477,127 @@ human() {
   fi
 }
 
-# Read active slot from manage-ravios-ab-slot --status (JSON blob in output)
-get_active_slot() {
+# ---------------------------------------------------------------------------
+# A/B helpers — update target policy
+#   confirmed healthy slot exists → write the OTHER slot (classic A/B)
+#   nothing confirmed → restage same attempt slot (do not flip every update)
+# ---------------------------------------------------------------------------
+read_ab_state_json() {
   local idf="$1"
-  local out active
-  out="$("$SCRIPTS/manage-ravios-ab-slot.sh" --identity "$idf" --status 2>/dev/null || true)"
-  active="$(printf '%s\n' "$out" | python3 -c '
-import sys, json, re
+  "$SCRIPTS/manage-ravios-ab-slot.sh" --identity "$idf" --status 2>/dev/null \
+    | python3 -c '
+import sys, json
 text = sys.stdin.read()
-# Find last JSON object in output
 start = text.rfind("{")
 if start < 0:
-    print("a")
-    raise SystemExit
+    raise SystemExit(1)
+depth = 0
+end = None
+for i, ch in enumerate(text[start:]):
+    if ch == "{":
+        depth += 1
+    elif ch == "}":
+        depth -= 1
+        if depth == 0:
+            end = start + i + 1
+            break
+blob = text[start:end] if end else text[start:]
+json.dump(json.loads(blob), sys.stdout)
+' 2>/dev/null || echo "{}"
+}
+
+get_active_slot() {
+  local idf="$1" active
+  active="$(read_ab_state_json "$idf" | python3 -c 'import sys,json
 try:
-    # brace match
-    depth = 0
-    end = None
-    for i, ch in enumerate(text[start:]):
-        if ch == "{": depth += 1
-        elif ch == "}":
-            depth -= 1
-            if depth == 0:
-                end = start + i + 1
-                break
-    blob = text[start:end] if end else text[start:]
-    d = json.loads(blob)
-    print(d.get("active_slot") or "a")
+  d=json.load(sys.stdin)
+  print(d.get("active_slot") or "a")
 except Exception:
-    print("a")
-' 2>/dev/null || echo a)"
-  case "$active" in
-    a|b) echo "$active" ;;
-    *) echo "a" ;;
-  esac
+  print("a")' 2>/dev/null || echo a)"
+  case "$active" in a|b) echo "$active" ;; *) echo a ;; esac
 }
 
 inactive_of() {
-  case "$1" in
-    a) echo b ;;
-    b) echo a ;;
-    *) echo b ;;
-  esac
+  case "$1" in a) echo b ;; b) echo a ;; *) echo b ;; esac
+}
+
+# Sets: UPDATE_TARGET, PROTECTED_SLOT, UPDATE_MODE
+# UPDATE_MODE = protect-other | restage-same
+resolve_update_target() {
+  local idf="$1"
+  local result
+  result="$(read_ab_state_json "$idf" | python3 -c '
+import sys, json
+try:
+    d = json.load(sys.stdin)
+except Exception:
+    d = {}
+health = d.get("slot_health") or {}
+active = d.get("active_slot") or "a"
+if active not in ("a", "b"):
+    active = "a"
+prev = d.get("previous_good_slot")
+confirmed = bool(d.get("boot_confirmed"))
+pending = d.get("pending_slot")
+
+def is_healthy(s):
+    return health.get(s) == "healthy"
+
+good = None
+if prev in ("a", "b") and is_healthy(prev):
+    good = prev
+elif confirmed and active in ("a", "b") and is_healthy(active):
+    good = active
+elif is_healthy("a") and not is_healthy("b"):
+    good = "a"
+elif is_healthy("b") and not is_healthy("a"):
+    good = "b"
+elif is_healthy("a"):
+    good = "a"
+elif is_healthy("b"):
+    good = "b"
+
+if good in ("a", "b"):
+    target = "b" if good == "a" else "a"
+    print("%s %s protect-other" % (target, good))
+else:
+    if pending in ("a", "b"):
+        target = pending
+    elif active in ("a", "b"):
+        target = active
+    else:
+        target = "b"
+    print("%s - restage-same" % target)
+')"
+  UPDATE_TARGET="$(echo "$result" | awk '{print $1}')"
+  PROTECTED_SLOT="$(echo "$result" | awk '{print $2}')"
+  UPDATE_MODE="$(echo "$result" | awk '{print $3}')"
+  case "$UPDATE_TARGET" in a|b) ;; *) UPDATE_TARGET=b ;; esac
 }
 
 ensure_payload() {
-  # Interactive when multiple payloads exist; prints path on stdout
+  # Prints payload path on stdout.
+  # Priority: --payload override → single/latest payload (no prompt with --yes) → interactive pick.
   local payload
+  if [[ -n "${PAYLOAD_OVERRIDE}" ]]; then
+    [[ -d "$PAYLOAD_OVERRIDE" && -f "$PAYLOAD_OVERRIDE/rootfs.ext4" ]]       || die "--payload is not a valid install-payload dir with rootfs.ext4: $PAYLOAD_OVERRIDE"
+    echo "$PAYLOAD_OVERRIDE"
+    return 0
+  fi
+  local -a dirs=()
+  local d
+  while IFS= read -r d; do
+    [[ -n "$d" && -f "$d/rootfs.ext4" ]] || continue
+    dirs+=("$d")
+  done < <(list_payloads)
+
+  if [[ "${#dirs[@]}" -eq 0 ]]; then
+    return 1
+  fi
+  if [[ "${#dirs[@]}" -eq 1 || "${ASSUME_YES}" -eq 1 ]]; then
+    echo "${dirs[-1]}"
+    return 0
+  fi
   if pick_payload 2>/dev/null; then
     echo "$PICKED_PAYLOAD"
     return 0
@@ -366,12 +648,30 @@ PY
     echo "  (none detected)"
   fi
   echo
-  idf="$(latest_identity)"
+  idf="$(latest_identity || true)"
   if [[ -n "$idf" && -f "$idf" && -x "$SCRIPTS/manage-ravios-ab-slot.sh" ]]; then
     info "A/B slot state:"
     "$SCRIPTS/manage-ravios-ab-slot.sh" --identity "$idf" --status 2>/dev/null | sed 's/^/  /' || warn "Could not read A/B state"
   fi
   echo
+  local meta idf2 iid
+  idf2="$(latest_identity || true)"
+  if [[ -n "$idf2" && -f "$idf2" ]]; then
+    iid="$(python3 -c "import json,sys; print(json.load(open(sys.argv[1])).get('install_id',''))" "$idf2" 2>/dev/null || true)"
+    meta="$ARTIFACTS/slot-meta-${iid}.json"
+    if [[ -n "$iid" && -f "$meta" ]]; then
+      info "Slot tags (display labels; ids stay a/b):"
+      python3 - "$meta" <<'PY' 2>/dev/null || true
+import json,sys
+m=json.load(open(sys.argv[1]))
+for s in ("a","b"):
+    d=(m.get("slots") or {}).get(s) or {}
+    print(f"  {s}: tag={d.get('tag') or '-'}  updated={d.get('updated_at') or '-'}  payload={d.get('payload') or '-'}")
+PY
+      echo
+    fi
+  fi
+
   info "Payloads:"
   local p
   p="$(latest_payload_dir)"
@@ -396,10 +696,19 @@ PY
 do_build_and_package() {
   hdr "Build RaviOS (Buildroot via Docker)"
   info "First full build can take a long time."
-  if ! ask_yes "Start / continue Buildroot build now?"; then
-    die "Build cancelled by user"
+  if [[ "${ASSUME_YES}" -ne 1 ]]; then
+    if ! ask_yes "Start / continue Buildroot build now?"; then
+      die "Build cancelled by user"
+    fi
+  else
+    info "(--yes) starting build without prompt"
   fi
-  run_as_user "$PROJECT_ROOT/build.sh" || die "build.sh failed"
+  if [[ -n "${REBUILD_PKGS}" ]]; then
+    info "Light rebuild of packages: ${REBUILD_PKGS}"
+    run_as_user "$PROJECT_ROOT/build.sh" --rebuild "$REBUILD_PKGS" || die "build.sh --rebuild failed"
+  else
+    run_as_user "$PROJECT_ROOT/build.sh" || die "build.sh failed"
+  fi
   ok "Build finished"
 
   hdr "Package install payload"
@@ -414,11 +723,63 @@ do_build_and_package() {
 }
 
 maybe_build() {
+  # With --yes: only rebuild when --build was also passed (avoid multi-hour surprise rebuilds).
+  if [[ "${ASSUME_YES}" -eq 1 ]]; then
+    if [[ "${FORCE_BUILD}" -eq 1 ]]; then
+      do_build_and_package
+    else
+      info "(--yes) using existing payload (pass --build to force rebuild)"
+    fi
+    return 0
+  fi
   if ask_yes "Build + package a fresh payload before continuing?"; then
     do_build_and_package
   else
     info "Using existing payload (if any)."
   fi
+}
+
+do_clean() {
+  hdr "Clean Buildroot image products"
+  info "Running: ./build.sh --clean"
+  run_as_user "$PROJECT_ROOT/build.sh" --clean || die "build.sh --clean failed"
+  ok "build.sh --clean done"
+  info "Running: ./build.sh --clean-rootfs"
+  run_as_user "$PROJECT_ROOT/build.sh" --clean-rootfs || die "build.sh --clean-rootfs failed"
+  ok "build.sh --clean-rootfs done"
+  ok "Clean finished (caches kept; rootfs images removed)"
+}
+
+# Full rebuild path after defconfig / kernel / package / overlay edits.
+# Keeps Docker volumes: dl + ccache + Buildroot source. Drops images + package build trees.
+do_fresh() {
+  hdr "FRESH — clean + make clean + refresh defconfig + build + package"
+  info "This picks up kernel/defconfig/package/overlay changes without wiping download or ccache."
+  if [[ "${ASSUME_YES}" -ne 1 ]]; then
+    if ! ask_yes "Run a full fresh build now? (can take a long time)"; then
+      die "Fresh build cancelled by user"
+    fi
+  else
+    info "(--yes) starting fresh build without prompt"
+  fi
+
+  # Single entry point in build.sh: --fresh does clean-rootfs + make clean + defconfig + make
+  run_as_user "$PROJECT_ROOT/build.sh" --fresh || die "build.sh --fresh failed"
+  ok "build.sh --fresh finished"
+
+  hdr "Package install payload"
+  run_as_user "$SCRIPTS/package-install-payload.sh" || die "package-install-payload.sh failed"
+  local payload
+  payload="$(latest_payload_dir)"
+  [[ -n "$payload" && -d "$payload" ]] || die "No install-payload-* after packaging"
+  if [[ -x "$SCRIPTS/validate-install-payload.sh" ]]; then
+    run_as_user "$SCRIPTS/validate-install-payload.sh" "$payload" || die "payload validation failed"
+  fi
+  ok "Fresh payload ready: $payload"
+  echo
+  info "Next: apply to device with:"
+  info "  sudo $0 --update --yes"
+  info "  # or full install: sudo $0 --install-only --yes"
 }
 
 # ---------------------------------------------------------------------------
@@ -427,7 +788,7 @@ maybe_build() {
 do_uninstall() {
   hdr "Remove existing RaviOS installation"
   local idf
-  idf="$(latest_identity)"
+  idf="$(latest_identity || true)"
   if [[ -z "$idf" ]]; then
     warn "No install-identity-*.json in artifacts/."
     local live
@@ -463,12 +824,23 @@ do_update_ab() {
   ravios_seems_installed || die "No existing RaviOS install detected (need identity + RAVIOS-* partitions). Use full install instead."
 
   local idf payload active inactive
-  idf="$(latest_identity)"
-  [[ -f "$idf" ]] || die "Missing identity JSON"
+  idf="$(latest_identity)" || true
+  if [[ -z "$idf" || ! -f "$idf" ]]; then
+    echo "Looked in: $ARTIFACTS/install-identity-*.json" >&2
+    echo "Live RAVIOS partitions:" >&2
+    find_live_ravios_partlabels | sed 's/^/  /' >&2 || true
+    echo "Hint: identity is also on RAVIOS-*-EFI at /ravios/identity.json (auto-recover on next run if mount works)." >&2
+    die "Missing identity JSON"
+  fi
+
+  if [[ "${FORCE_BUILD}" -eq 1 ]]; then
+    info "FORCE_BUILD: rebuilding payload first"
+    do_build_and_package
+  fi
 
   if ! payload="$(ensure_payload)"; then
     warn "No payload found."
-    if ask_yes "Build + package now?"; then
+    if [[ "${ASSUME_YES}" -eq 1 ]] || ask_yes "Build + package now?"; then
       do_build_and_package
       payload="$(ensure_payload)" || die "Still no payload after build"
     else
@@ -476,9 +848,12 @@ do_update_ab() {
     fi
   else
     ok "Using payload: $payload"
-    if ask_yes "Build a newer payload before updating?"; then
-      do_build_and_package
-      payload="$(ensure_payload)" || die "No payload after build"
+    # Interactive only: optional rebuild. --yes never rebuilds here unless --build was set (already handled).
+    if [[ "${ASSUME_YES}" -ne 1 && "${FORCE_BUILD}" -ne 1 ]]; then
+      if ask_yes_default_no "Build a newer payload before updating?"; then
+        do_build_and_package
+        payload="$(ensure_payload)" || die "No payload after build"
+      fi
     fi
   fi
 
@@ -488,12 +863,18 @@ do_update_ab() {
     "$SCRIPTS/manage-ravios-ab-slot.sh" --identity "$idf" --status || true
   fi
 
+  resolve_update_target "$idf"
   active="$(get_active_slot "$idf")"
-  inactive="$(inactive_of "$active")"
+  local inactive="$UPDATE_TARGET"
 
   echo
-  info "Active slot (running / current):  $active"
-  info "Inactive slot (will be updated): $inactive"
+  info "Recorded active_slot:     $active"
+  info "Update target slot:       $inactive  (mode: $UPDATE_MODE)"
+  if [[ "$UPDATE_MODE" == "protect-other" ]]; then
+    info "Protected (confirmed):    $PROTECTED_SLOT  — will not be overwritten"
+  else
+    info "No confirmed-good slot — restaging target in place (replaces previous unconfirmed image)"
+  fi
   info "Identity: $idf"
   info "Payload:  $payload"
   echo
@@ -506,10 +887,18 @@ do_update_ab() {
 
   # 1) Write rootfs to inactive slot + refresh EFI/kernel + point GRUB at that slot
   hdr "Write payload to slot $inactive (and sync GRUB)"
+  local tag_args=()
+  if [[ -n "${SLOT_TAG}" ]]; then
+    tag_args=(--tag "$SLOT_TAG")
+    info "Slot tag for ${inactive}: ${SLOT_TAG}"
+  else
+    info "Slot tag: auto (from payload name / timestamp)"
+  fi
   "$SCRIPTS/install-ravios-payload.sh" \
     --identity "$idf" \
     --payload "$payload" \
     --slot "$inactive" \
+    ${tag_args[@]+"${tag_args[@]}"} \
     --confirm-token YES-WRITE-PAYLOAD
   ok "Payload written to slot $inactive"
 
@@ -529,12 +918,12 @@ do_update_ab() {
   ok "Slot $inactive has the new image; GRUB should boot it next."
   echo
   echo "Next steps:"
-  echo "  1. Reboot."
-  echo "  2. Boot RaviOS (firmware menu if needed)."
-  echo "  3. If the new slot is good, you can later confirm it with:"
-  echo "       sudo ./scripts/manage-ravios-ab-slot.sh --identity $idf --confirm-boot --confirm-token YES-UPDATE-AB-BOOT-STATE"
-  echo "  4. If it fails, boot the other slot / use:"
-  echo "       sudo ./scripts/manage-ravios-ab-slot.sh --identity $idf --rollback --confirm-token YES-UPDATE-AB-BOOT-STATE"
+  echo "  1. Reboot into RaviOS (firmware menu if needed)."
+  echo "  2. Smoke-test, then on the device as root:"
+  echo "       ravios confirm          # mark this slot healthy"
+  echo "     If bad:"
+  echo "       ravios rollback         # or: ravios switch $active"
+  echo "  3. Host-side equivalents still work via manage-ravios-ab-slot.sh if needed."
   echo
   echo "Active was: $active   Updated: $inactive"
 }
@@ -617,18 +1006,38 @@ do_install() {
     --confirm-token YES-WRITE-PARTITIONS
 
   local identity
-  identity="$(latest_identity)"
+  identity="$(latest_identity || true)"
   [[ -n "$identity" && -f "$identity" ]] || die "No install-identity-*.json produced"
+  # Sanity: identity must resolve to a live PARTUUID (guards against stale JSON)
+  if ! python3 - "$identity" <<'PY'
+import json, subprocess, sys
+d = json.load(open(sys.argv[1], encoding="utf-8"))
+exp = ((d.get("partitions") or {}).get("efi") or {}).get("partuuid") or ""
+if not exp:
+    sys.exit(1)
+out = subprocess.check_output(["lsblk", "-nrpo", "PARTUUID"], text=True)
+live = {x.strip().lower() for x in out.splitlines() if x.strip()}
+sys.exit(0 if exp.lower() in live else 2)
+PY
+  then
+    die "Identity $identity does not match any live PARTUUID (stale identity?). Compare artifacts/install-identity-*.json with: lsblk -o PARTLABEL,PARTUUID"
+  fi
   ok "Identity: $identity"
 
   hdr "Write payload (rootfs A+B + EFI)"
   if ! ask_yes "Write RootFS/EFI payload now?"; then
     die "Payload install cancelled (partitions exist — identity: $identity)"
   fi
+  local tag_args=()
+  if [[ -n "${SLOT_TAG}" ]]; then
+    tag_args=(--tag "$SLOT_TAG")
+    info "Slot tag for A+B: ${SLOT_TAG}"
+  fi
   "$SCRIPTS/install-ravios-payload.sh" \
     --identity "$identity" \
     --payload "$payload" \
     --slot both \
+    ${tag_args[@]+"${tag_args[@]}"} \
     --confirm-token YES-WRITE-PAYLOAD
   ok "Payload installed"
 
@@ -684,29 +1093,37 @@ do_install() {
 # Interactive menu (default)
 # ---------------------------------------------------------------------------
 do_menu() {
-  do_status
+  do_status || true
   echo
-  hdr "What do you want to do?"
+  if ! ravios_seems_installed; then
+    hdr "First-time / clean system"
+    info "Nothing is installed yet. Choose an action below (1 = full install)."
+  else
+    hdr "What do you want to do?"
+  fi
   local installed=0
   ravios_seems_installed && installed=1
 
   if [[ "$installed" -eq 1 ]]; then
-    echo "  1) Update system (A/B — only inactive RootFS slot, like an OS update)"
-    echo "  2) Full reinstall on free space (partition + write)"
+    echo "  1) Update system (A/B — only inactive RootFS slot)"
+    echo "  2) Full reinstall on free space"
     echo "  3) Build + package payload only"
-    echo "  4) Manage payloads (pick / delete old)"
-    echo "  5) Uninstall RaviOS"
-    echo "  6) Status only / quit"
+    echo "  4) Fresh rebuild (clean + defconfig + build + package; keep dl/ccache)"
+    echo "  5) Manage payloads (pick / delete old)"
+    echo "  6) Clean build products only"
+    echo "  7) Uninstall RaviOS"
+    echo "  8) Status only / quit"
     echo
     local c
-    read -r -p "Choice [1-6] (default 1): " c
+    read -r -p "Choice [1-8] (default 1): " c
     c="${c:-1}"
     case "$c" in
       1) do_update_ab ;;
       2) maybe_build; do_install ;;
       3) do_build_and_package ;;
-      4)
-        echo "  p) Pick default payload for next ops (lists only)"
+      4) do_fresh ;;
+      5)
+        echo "  p) Pick payload (lists only)"
         echo "  d) Delete old payloads"
         read -r -p "Payload action [p/d]: " pa
         case "$pa" in
@@ -715,22 +1132,36 @@ do_menu() {
           *) warn "unknown" ;;
         esac
         ;;
-      5) do_uninstall ;;
-      6) ok "No changes." ;;
+      6) do_clean ;;
+      7) do_uninstall ;;
+      8) ok "No changes." ;;
       *) die "Invalid choice" ;;
     esac
   else
-    echo "  1) Full install on free space (build if needed)"
+    echo
+    info "No RaviOS install detected (clean system or partitions not visible)."
+    info "Default path: build payload if needed, then full install on free disk space."
+    echo
+    echo "  1) Full install on free space (build if needed)   [recommended]"
     echo "  2) Build + package payload only"
-    echo "  3) Status only / quit"
+    echo "  3) Fresh rebuild (clean + defconfig + build + package)"
+    echo "  4) Clean build products only"
+    echo "  5) Status only / quit"
     echo
     local c
-    read -r -p "Choice [1-3] (default 1): " c
-    c="${c:-1}"
+    if [[ "${ASSUME_YES}" -eq 1 ]]; then
+      c=1
+      info "(--yes) starting full install path"
+    else
+      read -r -p "Choice [1-5] (default 1): " c
+      c="${c:-1}"
+    fi
     case "$c" in
       1) maybe_build; do_install ;;
       2) do_build_and_package ;;
-      3) ok "No changes." ;;
+      3) do_fresh ;;
+      4) do_clean ;;
+      5) ok "No changes." ;;
       *) die "Invalid choice" ;;
     esac
   fi
@@ -739,6 +1170,11 @@ do_menu() {
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
+# Optional clean before any non-clean-only action
+if [[ "$DO_CLEAN" -eq 1 && "$MODE" != "clean" ]]; then
+  do_clean
+fi
+
 case "$MODE" in
   status)       do_status ;;
   build-only)   do_build_and_package ;;
@@ -746,6 +1182,8 @@ case "$MODE" in
   install-only) do_install ;;
   update)       do_update_ab ;;
   full)         maybe_build; do_install ;;
+  clean)        do_clean ;;
+  fresh)        do_fresh ;;
   menu)         do_menu ;;
   *)            die "internal: bad mode $MODE" ;;
 esac
