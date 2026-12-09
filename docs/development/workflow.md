@@ -85,3 +85,9 @@ For installer changes, begin with read-only disk discovery and loop-device/VM te
 - [Current-state maintenance](current-state-maintenance.md)
 - [Checklists](checklists/)
 - [Templates](templates/)
+
+<!-- RAVIOS_AGENT_WORKFLOW -->
+
+## Agent task delivery
+
+For work delegated to an implementation agent, use the [Agent Development Protocol](agent-protocol/README.md). The agent must generate a delivery archive with `scripts/development/create-patch.sh <exact-base-commit>`. The integration maintainer validates it with `scripts/development/validate-patch.sh <delivery.zip>` from a clean checkout at that exact base commit. Review and apply only after validation; then run integration checks and promote verified results to canonical documentation.

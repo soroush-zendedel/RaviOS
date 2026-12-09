@@ -74,3 +74,9 @@ Do not mark work complete while any applicable item remains unresolved:
 - no unrelated changes are included;
 - remaining risks and unverified behavior are explicit;
 - patch archive and application instructions are available.
+
+<!-- RAVIOS_AGENT_DELIVERY_PROTOCOL -->
+
+## Agent task and delivery workflow
+
+For assigned implementation tasks, follow [the RaviOS Agent Development Protocol](docs/development/agent-protocol/README.md). Agents must work on an isolated branch, record actual validation results, and deliver a standard ZIP using `scripts/development/create-patch.sh`. The integration maintainer must run `scripts/development/validate-patch.sh` and review the patch before applying it. Delivery validation does not replace code review or task-specific tests.

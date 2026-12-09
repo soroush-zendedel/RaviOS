@@ -47,3 +47,11 @@ The script creates the next numbered file in the current branch's `commits/` dir
 - The scripts scaffold documentation; they do not judge whether a change is architecturally correct or whether a test result is valid.
 - Records are intentionally not auto-committed. Review and edit them before committing.
 - Do not create individual records for trivial changes that do not affect behavior or project understanding.
+
+<!-- RAVIOS_AGENT_DELIVERY_TOOLS -->
+
+## Agent delivery tools
+
+- `create-patch.sh <base-commit> [output.zip]` — package committed branch changes as a standard delivery ZIP.
+- `validate-patch.sh <delivery.zip>` — validate structure, manifest, digest, exact base commit, and `git apply --check` without applying changes.
+- See `README-agent-delivery.md` and `docs/development/agent-protocol/` for the full protocol.

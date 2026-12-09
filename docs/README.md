@@ -73,3 +73,9 @@ Read the local `AGENTS.md` when present. Local instructions add scope-specific c
 6. `system-inventory.md` is generated. Do not edit it manually.
 7. Keep superseded proposals and historical patch notes under `archive/`; do not silently discard useful history.
 8. Prefer canonical links over duplicated explanations.
+
+<!-- RAVIOS_AGENT_PROTOCOL_LINK -->
+
+## Agent development and patch delivery
+
+- [RaviOS Agent Development Protocol](development/agent-protocol/README.md) — task intake, implementation rules, patch packaging, and integration review.
