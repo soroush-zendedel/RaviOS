@@ -48,7 +48,7 @@ A branch record is development history, not the canonical description of current
 
 1. Identify the requested outcome, constraints and source-of-truth files.
 2. Inspect the smallest relevant code and docs surface.
-3. Create/update the branch record and change record before substantial implementation.
+3. For a new branch, create the branch and its initial documentation scaffold with `scripts/development/create-branch.sh <branch-name>`; do not create the initial scaffold manually. For an existing branch, update its branch record and change record before substantial implementation.
 4. Implement one coherent change at a time.
 5. Run cheap, targeted checks first; then relevant integration checks.
 6. Update docs and record exact evidence, limitations and unverified areas.

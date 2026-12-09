@@ -30,6 +30,34 @@ Read the closest module README and local `AGENTS.md` before changing a subsystem
 7. Record meaningful commit units and actual validation evidence.
 8. Review the full diff and deliver a patch ZIP when handing work to another person/agent.
 
+### Branch and commit documentation
+
+For a new branch, use the repository helper rather than manually creating the initial
+documentation directory and files:
+
+```bash
+scripts/development/create-branch.sh feature/<short-topic>
+```
+
+The helper requires a clean working tree, creates and switches to the branch, and
+initializes `docs/development/branches/<branch-slug>/` from the maintained templates.
+It does not push the branch or commit the generated files. Complete the generated
+branch README and change record before substantial implementation.
+
+Before each meaningful commit, generate its branch-local record:
+
+```bash
+scripts/development/create-commit-record.sh "Concise commit title"
+```
+
+Complete the record with the actual changes and validation evidence, then commit it
+with the corresponding code. Trivial formatting-only or typo-only changes may be
+summarized in the branch work log. Do not invent validation results.
+
+Branch records preserve development history; they do not replace canonical module,
+architecture, operations or current-state documentation. Promote verified outcomes
+to the relevant canonical documents before merging.
+
 ## 3. Validation and safety
 
 Useful low-cost checks include:

@@ -41,6 +41,7 @@ docs/
 | Installation/storage | [Installation and storage operations](operations/installation.md) |
 | Application Bundles | [Application management](operations/application-management.md) |
 | Contributor workflow | [Development workflow](development/workflow.md) |
+| Branch and commit records | [Branch development records](development/branches/README.md) |
 | Agent rules and low-token navigation | [Agent Development Standard](development/agent-development-standard.md) |
 | Documentation requirements | [Documentation Policy](development/documentation-policy.md) |
 | Branch and commit process | [Branch Development Workflow](development/branch-workflow.md) |
