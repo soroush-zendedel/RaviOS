@@ -418,6 +418,16 @@ See [Git Workflow](docs/development/git-workflow.md) for branching conventions, 
 - [Kernel Configuration Reproducibility Issue](docs/development/kernel-config-reproducibility-issue.md) — Problem statement and proposed work for making kernel configuration reproducible.
 - [Git Workflow](docs/development/git-workflow.md) — Branching, commits, tags, and development practices.
 
+## Support This Project
+
+Support what you can measure, validate, and maintain.
+
+Ravi is built through curiosity, experimentation, and independent engineering.
+
+If you appreciate this work and would like to support its continued development, your contribution helps keep the project independent, focused, and sustainable.
+
+Built with curiosity. Guided by evidence. Supported by people who care.
+
 ## License
 
 Not selected yet.
